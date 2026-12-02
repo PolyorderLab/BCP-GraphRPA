@@ -4,6 +4,19 @@
 For each of 1,170 block-attribute assignments this script enumerates all 132
 generator-valid growth histories, averages the six layer embeddings, computes
 all 16,065 within-condition assignment pairs, and records every prediction.
+
+Two RPA distances are compared with each layer's embedding distance. They are
+kept separate because the separated-path correlations are O(1e-3) whereas k*
+is O(1); an unscaled Euclidean norm over the concatenated vector would be set
+almost entirely by |delta k*|.
+
+* ``delta_kstar``: |k*_i - k*_j|, the shift of the instability wavenumber.
+* ``delta_Ssep``: Euclidean distance between z-scored separated-path
+  correlations [S_AA, S_BB, S_AB]^separated(k*); each component is standardized
+  over all assignments, and components with zero variance are dropped.
+
+``--summarize-only`` recomputes these pair tables and summaries from an
+existing ``matched_path_history_mean_embeddings.csv`` without GNN inference.
 """
 from __future__ import annotations
 
@@ -34,6 +47,141 @@ from experiment_support import (
 
 DEFAULT_RUN = CODE_ROOT / "checkpoints/gnn/seed202601"
 DEFAULT_OUTPUT = CODE_ROOT / "data/mechanistic_interpretability/legal_histories"
+DEFAULT_GRID_METRICS = CODE_ROOT / "data/mechanistic_interpretability/rpa/abtab2_grid_metrics.csv"
+S_COLUMNS = ("S_AA_separated", "S_BB_separated", "S_AB_separated")
+DISTANCES = ("delta_kstar", "delta_Ssep")
+N_LAYERS = 6
+
+
+def standardized_ssep(assignments: pd.DataFrame) -> np.ndarray:
+    """Z-score each separated-path correlation over all assignments."""
+    values = assignments[list(S_COLUMNS)].to_numpy(dtype=float)
+    scale = values.std(axis=0, ddof=1)
+    keep = scale > 0
+    return (values[:, keep] - values[:, keep].mean(axis=0)) / scale[keep]
+
+
+def pair_table(assignments: pd.DataFrame, embeddings: list[np.ndarray]) -> pd.DataFrame:
+    """All within-condition assignment pairs with RPA and embedding distances."""
+    ssep = standardized_ssep(assignments)
+    kstar = assignments["q_star"].to_numpy(dtype=float)
+    rows: list[dict] = []
+    for group, members in assignments.groupby("group", sort=True).indices.items():
+        for left, right in itertools.combinations(members, 2):
+            rows.append({
+                "group": int(group),
+                "i": int(assignments["assignment"].iat[left]),
+                "j": int(assignments["assignment"].iat[right]),
+                "delta_kstar": float(abs(kstar[left] - kstar[right])),
+                "delta_Ssep": float(np.linalg.norm(ssep[left] - ssep[right])),
+                **{
+                    f"embedding_L{layer}": float(
+                        np.linalg.norm(embeddings[layer][left] - embeddings[layer][right])
+                    )
+                    for layer in range(N_LAYERS)
+                },
+            })
+    return pd.DataFrame(rows)
+
+
+def _spearman(x: pd.Series, y: pd.Series) -> float:
+    # Layer 0 is the same positional table for every graph, so its distance
+    # is constant and the rank correlation is undefined.
+    if np.ptp(x.to_numpy()) == 0:
+        return float("nan")
+    return float(spearmanr(x, y).statistic)
+
+
+def layer_summary(pairs: pd.DataFrame) -> list[dict]:
+    return [
+        {
+            "layer": layer,
+            "n_pairs": len(pairs),
+            **{
+                f"spearman_vs_{distance}": _spearman(pairs[f"embedding_L{layer}"], pairs[distance])
+                for distance in DISTANCES
+            },
+        }
+        for layer in range(N_LAYERS)
+    ]
+
+
+def cell_metrics(pairs: pd.DataFrame, assignments: pd.DataFrame, layer: int = 5) -> pd.DataFrame:
+    """Per-(f_A, rho) Spearman correlations at one layer for both RPA distances."""
+    cells = assignments.drop_duplicates("group").set_index("group")[["f_A", "rho"]]
+    rows = []
+    for group, subset in pairs.groupby("group", sort=True):
+        for distance in DISTANCES:
+            rows.append({
+                "f_A": float(cells.at[group, "f_A"]),
+                "rho": float(cells.at[group, "rho"]),
+                "metric": f"matched_path_L{layer}_{distance}",
+                "spearman": _spearman(subset[f"embedding_L{layer}"], subset[distance]),
+                "n": len(subset),
+            })
+    return pd.DataFrame(rows)
+
+
+def load_embeddings(assignments: pd.DataFrame) -> list[np.ndarray]:
+    return [
+        np.stack(assignments[f"embedding_L{layer}"].map(json.loads).to_numpy())
+        for layer in range(N_LAYERS)
+    ]
+
+
+def write_summaries(
+    output_dir: Path,
+    assignments: pd.DataFrame,
+    embeddings: list[np.ndarray],
+    stability: pd.DataFrame,
+    grid_metrics_path: Path,
+    checkpoint: str,
+    n_histories: int,
+    n_prediction_rows: int,
+) -> dict:
+    pairs = pair_table(assignments, embeddings)
+    pairs.to_csv(output_dir / "matched_path_legal_history_pairs.csv", index=False)
+    cells = cell_metrics(pairs, assignments)
+    cells.to_csv(output_dir / "matched_path_cell_metrics_L5.csv", index=False)
+    if grid_metrics_path.is_file():
+        grid = pd.read_csv(grid_metrics_path)
+        grid = grid[~grid.metric.str.startswith("matched_path")]
+        pd.concat([grid, cells], ignore_index=True).to_csv(grid_metrics_path, index=False)
+    cell_summary = {
+        distance: {
+            "positive_cells": int((cells[cells.metric.str.endswith(distance)].spearman > 0).sum()),
+            "cells_at_least_0p5": int((cells[cells.metric.str.endswith(distance)].spearman >= 0.5).sum()),
+            "cells_at_least_0p7": int((cells[cells.metric.str.endswith(distance)].spearman >= 0.7).sum()),
+            "median": float(cells[cells.metric.str.endswith(distance)].spearman.median()),
+        }
+        for distance in DISTANCES
+    }
+    payload = {
+        "checkpoint": checkpoint,
+        "history_definition": "all node orders satisfying the generator's sequential tree-growth rule",
+        "distance_definitions": {
+            "delta_kstar": "|k*_i - k*_j|",
+            "delta_Ssep": "Euclidean distance of z-scored [S_AA, S_BB, S_AB]^separated(k*) "
+                          "(standardized over all assignments; zero-variance components dropped)",
+        },
+        "n_conditions": int(assignments["group"].nunique()),
+        "n_assignments": len(assignments),
+        "n_histories_per_assignment": n_histories,
+        "n_prediction_rows": n_prediction_rows,
+        "summary": layer_summary(pairs),
+        "final_layer_cell_summary": cell_summary,
+        "prediction_stability": {
+            "mean_abs_relative_percent": float(stability.mean_abs_relative_to_history_mean_percent.mean()),
+            "p95_max_abs_relative_percent": float(
+                stability.max_abs_relative_to_history_mean_percent.quantile(0.95)
+            ),
+            "max_abs_relative_percent": float(stability.max_abs_relative_to_history_mean_percent.max()),
+        },
+    }
+    (output_dir / "summary.json").write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=True) + "\n", encoding="utf-8"
+    )
+    return payload
 
 
 def infer_layers(model, graphs, device: torch.device, batch_size: int) -> list[np.ndarray]:
@@ -81,8 +229,24 @@ def main() -> None:
                         help="Development smoke test only; omit for the 45-condition paper run")
     parser.add_argument("--max-assignments", type=int,
                         help="Development smoke test only; omit for all assignments")
+    parser.add_argument("--grid-metrics", type=Path, default=DEFAULT_GRID_METRICS,
+                        help="Grid-metric table updated with per-cell final-layer correlations")
+    parser.add_argument("--summarize-only", action="store_true",
+                        help="Recompute pair distances and summaries from stored embeddings")
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    if args.summarize_only:
+        assignments = pd.read_csv(args.output_dir / "matched_path_history_mean_embeddings.csv")
+        stability = pd.read_csv(args.output_dir / "matched_path_legal_history_stability.csv")
+        previous = json.loads((args.output_dir / "summary.json").read_text(encoding="utf-8"))
+        payload = write_summaries(
+            args.output_dir, assignments, load_embeddings(assignments), stability,
+            args.grid_metrics, previous["checkpoint"],
+            int(previous["n_histories_per_assignment"]), int(previous["n_prediction_rows"]),
+        )
+        print(json.dumps(payload["summary"], indent=2))
+        print(json.dumps(payload["final_layer_cell_summary"], indent=2))
+        return
     device = torch.device(args.device if torch.cuda.is_available() else "cpu")
     config = json.loads((args.run_dir / "metrics.json").read_text(encoding="utf-8"))
     model = build_model(config, device)
@@ -111,15 +275,13 @@ def main() -> None:
         condition_grid = condition_grid[: args.max_conditions]
 
     assignment_rows: list[dict] = []
-    pair_rows: list[dict] = []
     stability_rows: list[dict] = []
     prediction_rows: list[dict] = []
+    all_means: list[list[np.ndarray]] = []
     for group, (f_a, rho) in enumerate(condition_grid):
         assignments = unique_assignments(f_a, rho)
         if args.max_assignments is not None:
             assignments = assignments[: args.max_assignments]
-        means: list[list[np.ndarray]] = []
-        concepts: list[np.ndarray] = []
         for assignment_index, assignment in enumerate(assignments):
             graphs = [
                 make_five_block_graph(f_a, rho, assignment, order)
@@ -133,8 +295,7 @@ def main() -> None:
                 )
             layer_means = [values.mean(axis=0) for values in layers]
             concept = path_concepts(f_a, rho, assignment)
-            means.append(layer_means)
-            concepts.append(concept)
+            all_means.append(layer_means)
             relative = np.abs(np.power(10.0, predictions - predictions.mean()) - 1.0) * 100.0
             stability_rows.append({
                 "group": group,
@@ -174,53 +335,20 @@ def main() -> None:
                     "prediction_log10_chiN": float(prediction),
                     "prediction_chiN": float(10.0 ** prediction),
                 })
-        for left, right in itertools.combinations(range(len(assignments)), 2):
-            pair_rows.append({
-                "group": group,
-                "i": left,
-                "j": right,
-                "concept": float(np.linalg.norm(concepts[left] - concepts[right])),
-                **{
-                    f"embedding_L{layer}": float(np.linalg.norm(means[left][layer] - means[right][layer]))
-                    for layer in range(6)
-                },
-            })
         print(f"completed {group + 1}/{len(condition_grid)}", flush=True)
 
     assignments_frame = pd.DataFrame(assignment_rows)
-    pairs_frame = pd.DataFrame(pair_rows)
     stability_frame = pd.DataFrame(stability_rows)
     predictions_frame = pd.DataFrame(prediction_rows)
     assignments_frame.to_csv(args.output_dir / "matched_path_history_mean_embeddings.csv", index=False)
-    pairs_frame.to_csv(args.output_dir / "matched_path_legal_history_pairs.csv", index=False)
     stability_frame.to_csv(args.output_dir / "matched_path_legal_history_stability.csv", index=False)
     predictions_frame.to_csv(args.output_dir / "per_history_predictions.csv", index=False)
-    summary = [
-        {
-            "layer": layer,
-            "n_pairs": len(pairs_frame),
-            "spearman_mean_embedding_vs_RPA_path": float(
-                spearmanr(pairs_frame[f"embedding_L{layer}"], pairs_frame["concept"]).statistic
-            ),
-        }
-        for layer in range(6)
+    embeddings = [
+        np.stack([layer_means[layer] for layer_means in all_means]) for layer in range(N_LAYERS)
     ]
-    payload = {
-        "checkpoint": str(args.run_dir.resolve()),
-        "history_definition": "all node orders satisfying the generator's sequential tree-growth rule",
-        "n_conditions": len(condition_grid),
-        "n_assignments": len(assignments_frame),
-        "n_histories_per_assignment": len(histories),
-        "n_prediction_rows": len(predictions_frame),
-        "summary": summary,
-        "prediction_stability": {
-            "mean_abs_relative_percent": float(stability_frame.mean_abs_relative_to_history_mean_percent.mean()),
-            "p95_max_abs_relative_percent": float(stability_frame.max_abs_relative_to_history_mean_percent.quantile(0.95)),
-        },
-    }
-    (args.output_dir / "summary.json").write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=True) + "\n",
-        encoding="utf-8",
+    write_summaries(
+        args.output_dir, assignments_frame, embeddings, stability_frame, args.grid_metrics,
+        str(args.run_dir.resolve()), len(histories), len(predictions_frame),
     )
 
 

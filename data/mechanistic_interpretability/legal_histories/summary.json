@@ -1,6 +1,10 @@
 {
   "checkpoint": "/home/zxy/project/TAPD/add/mechanistic_interpretability_legal_history/checkpoints/C2_nested_train__80k__seed202601",
   "history_definition": "all node orders satisfying the generator's sequential tree-growth rule",
+  "distance_definitions": {
+    "delta_kstar": "|k*_i - k*_j|",
+    "delta_Ssep": "Euclidean distance of z-scored [S_AA, S_BB, S_AB]^separated(k*) (standardized over all assignments; zero-variance components dropped)"
+  },
   "n_conditions": 45,
   "n_assignments": 1170,
   "n_histories_per_assignment": 132,
@@ -9,36 +13,57 @@
     {
       "layer": 0,
       "n_pairs": 16065,
-      "spearman_mean_embedding_vs_RPA_path": NaN
+      "spearman_vs_delta_kstar": NaN,
+      "spearman_vs_delta_Ssep": NaN
     },
     {
       "layer": 1,
       "n_pairs": 16065,
-      "spearman_mean_embedding_vs_RPA_path": 0.33688427768605045
+      "spearman_vs_delta_kstar": 0.3332436050935957,
+      "spearman_vs_delta_Ssep": 0.5835835989246732
     },
     {
       "layer": 2,
       "n_pairs": 16065,
-      "spearman_mean_embedding_vs_RPA_path": 0.3180980863320644
+      "spearman_vs_delta_kstar": 0.31460514233658904,
+      "spearman_vs_delta_Ssep": 0.5216235397259612
     },
     {
       "layer": 3,
       "n_pairs": 16065,
-      "spearman_mean_embedding_vs_RPA_path": 0.5042945268026244
+      "spearman_vs_delta_kstar": 0.5020328037625614,
+      "spearman_vs_delta_Ssep": 0.4021528040909315
     },
     {
       "layer": 4,
       "n_pairs": 16065,
-      "spearman_mean_embedding_vs_RPA_path": 0.47192370080880147
+      "spearman_vs_delta_kstar": 0.4658067564109576,
+      "spearman_vs_delta_Ssep": 0.4703452482628352
     },
     {
       "layer": 5,
       "n_pairs": 16065,
-      "spearman_mean_embedding_vs_RPA_path": 0.7751193752995564
+      "spearman_vs_delta_kstar": 0.774199958246437,
+      "spearman_vs_delta_Ssep": 0.24575759229821706
     }
   ],
+  "final_layer_cell_summary": {
+    "delta_kstar": {
+      "positive_cells": 45,
+      "cells_at_least_0p5": 43,
+      "cells_at_least_0p7": 26,
+      "median": 0.7492523908048112
+    },
+    "delta_Ssep": {
+      "positive_cells": 45,
+      "cells_at_least_0p5": 4,
+      "cells_at_least_0p7": 1,
+      "median": 0.2740772225909907
+    }
+  },
   "prediction_stability": {
-    "mean_abs_relative_percent": 0.12452895763911243,
-    "p95_max_abs_relative_percent": 0.5604106187820435
+    "mean_abs_relative_percent": 0.12452895763911238,
+    "p95_max_abs_relative_percent": 0.5604106187820435,
+    "max_abs_relative_percent": 0.8294463157653809
   }
 }
