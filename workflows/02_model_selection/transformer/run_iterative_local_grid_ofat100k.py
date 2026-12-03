@@ -37,8 +37,13 @@ ROOT = Path(__file__).resolve().parents[3]
 CODE_ROOT = Path(__file__).resolve().parent
 DATA_ROOT = ROOT / "results/source_data/model_selection/transformer"
 OUTPUT = DATA_ROOT / "iterative_local_grid_ofat100k_baseline_center"
-DATA_DIR = ROOT / "data/datasets/development_100k"
-CACHE = ROOT / "results/cache/transformer_n_train_100k_records.pkl"
+DATA_DIR = Path(os.environ.get("TRANSFORMER_DATA_DIR", str(ROOT / "data/datasets/n_train_100k")))
+CACHE = Path(
+    os.environ.get(
+        "TRANSFORMER_RECORDS_CACHE",
+        str(ROOT / "results/cache/transformer_n_train_100k_records.pkl"),
+    )
+)
 TRAINER = CODE_ROOT / "train_validation_only.py"
 SOURCE_OFAT = DATA_ROOT / "ofat"
 PYTHON = Path(sys.executable)
@@ -363,7 +368,7 @@ def prepare() -> dict:
         "training": {"epochs": EPOCHS, "early_stopping_patience": PATIENCE, "trainer": str(TRAINER.resolve()), "cache": str(CACHE.resolve())},
         "data": {"directory": str(DATA_DIR.resolve()), "record_count": 100_000, "fixed_split": split},
         "test_firewall": {"final_test_access_during_search": False, "final_test_directory_not_opened_by_runner": True},
-        "resource_policy": {"default_slots_per_gpu": 1, "wait_for_gnn_flag": "--wait-for-gnn", "blocker_names": ["gnn_external_validation_worker.py", "gnn_validation_worker.py"]},
+        "resource_policy": {"default_slots_per_gpu": 1, "wait_for_gnn_flag": "--wait-for-gnn", "blocker_names": ["src/models/gnn_external_validation_worker.py", "src/models/gnn_validation_worker.py"]},
         "planned_budget": {
             "stage_config_slots": {"L0": 1, "L1": 3, "L2": 3, "L3": 3, "L4": 10},
             "all_stage_run_slots": 100,
@@ -473,15 +478,26 @@ def command_for(config: dict, seed: int, run_dir: Path) -> list[str]:
 
 
 def blocker_processes() -> list[tuple[int, str]]:
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return []
     found = []
-    for entry in Path("/proc").iterdir():
+    for entry in proc_root.iterdir():
         if not entry.name.isdigit() or int(entry.name) == os.getpid():
             continue
         try:
             command = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", errors="replace")
         except (FileNotFoundError, PermissionError, ProcessLookupError):
             continue
-        if any(name in command for name in ("gnn_external_validation_worker.py", "gnn_validation_worker.py")):
+        if any(
+            name in command
+            for name in (
+                "src/models/gnn_external_validation_worker.py",
+                "src/models/gnn_validation_worker.py",
+                "gnn_external_validation_worker.py",
+                "gnn_validation_worker.py",
+            )
+        ):
             found.append((int(entry.name), command))
     return found
 

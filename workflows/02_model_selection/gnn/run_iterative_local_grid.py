@@ -60,8 +60,8 @@ BASELINE_CONDITION = "C2_virtualnode_learnable_node_full_edge"
 SOURCE_ABLATION_ROOT = GNN_ROOT / "ablation_80k/runs_100k_fixed80_20_validation_only"
 SOURCE_SPLIT = SOURCE_ABLATION_ROOT / "fixed_80k_20k_split_indices.npz"
 SOURCE_BASELINE_RUNS = SOURCE_ABLATION_ROOT / "runs"
-TRAIN_DATA = ROOT / "data/datasets/development_100k"
-DEVELOPMENT_TEST = ROOT / "data/datasets/validation_seed42"
+TRAIN_DATA = ROOT / "data/datasets/n_train_100k"
+DEVELOPMENT_TEST = ROOT / "data/datasets/n_test_2k_leakage_free_seed42"
 DEFAULT_OUTPUT = GNN_ROOT / "iterative_local_grid_80k_train_20k_val"
 
 

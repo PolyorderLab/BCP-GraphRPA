@@ -171,7 +171,7 @@ def main() -> None:
             return np.random.default_rng(args.seed).permutation(pool_length)[:size]
         split = np.load(cache_path.parent / "split_indices.npz")
         source_indices = split[f"{pool_name}_idx"]
-        mat_paths = sorted((PROJECT_ROOT / "data/datasets/development_100k").glob("*.mat"))
+        mat_paths = sorted((PROJECT_ROOT / "data/datasets/n_train_100k").glob("*.mat"))
         if len(source_indices) != pool_length:
             raise RuntimeError(f"Embedding rows do not match {pool_name} split indices")
         labels = np.asarray(

@@ -28,13 +28,13 @@ EXPERIMENT_ROOT = Path(os.environ.get(
 PYTHON = Path(sys.executable)
 TRAINER = CODE_ROOT / "train_validation_only.py"
 DATA_DIR = Path(os.environ.get(
-    "TRANSFORMER_DATA_DIR", str(ROOT / "data/datasets/development_100k")
+    "TRANSFORMER_DATA_DIR", str(ROOT / "data/datasets/n_train_100k")
 ))
 RECORDS_CACHE = Path(os.environ.get(
     "TRANSFORMER_RECORDS_CACHE", str(ROOT / "results/cache/transformer_n_train_100k_records.pkl")
 ))
 FINAL_TEST_DIR = Path(os.environ.get(
-    "TRANSFORMER_FINAL_TEST_DIR", str(ROOT / "data/datasets/validation_seed42")
+    "TRANSFORMER_FINAL_TEST_DIR", str(ROOT / "data/datasets/n_test_2k_leakage_free_seed42")
 ))
 SEEDS = [202601, 202602, 202603, 202604, 202605]
 

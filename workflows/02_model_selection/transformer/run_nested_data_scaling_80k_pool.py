@@ -28,8 +28,8 @@ from sklearn.model_selection import train_test_split
 ROOT = Path(__file__).resolve().parents[3]
 CODE_ROOT = Path(__file__).resolve().parent
 STUDY_ROOT = ROOT / "results/source_data/model_selection/transformer/nested_data_scaling_80k_pool_seed42"
-DATA_DIR = ROOT / "data/datasets/development_100k"
-TEST_DIR = ROOT / "data/datasets/validation_seed42"
+DATA_DIR = ROOT / "data/datasets/n_train_100k"
+TEST_DIR = ROOT / "data/datasets/n_test_2k_leakage_free_seed42"
 CACHE = ROOT / "results/cache/transformer_n_train_100k_records.pkl"
 TRAINER = CODE_ROOT / "train_validation_only.py"
 EVALUATOR = ROOT / "workflows/03_benchmark_evaluation/in_domain/evaluate_transformer.py"

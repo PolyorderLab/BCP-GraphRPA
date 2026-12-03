@@ -11,7 +11,7 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "data/datasets/seed43_2k"
+SOURCE = ROOT / "data/datasets/n_test_2k_leakage_free_seed43_independent"
 OUTPUT = ROOT / "data/architecture_distributions/responses/validation_seed43_2k_response_data.csv"
 
 

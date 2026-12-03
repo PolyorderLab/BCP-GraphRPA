@@ -120,10 +120,10 @@ def main() -> None:
     manifest = build_manifest()
     (args.output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     (args.output_dir / "protocol.json").write_text(json.dumps({
-        "development_data": str(root / "data/datasets/development_100k"), "development_count": 100000,
+        "development_data": str(root / "data/datasets/n_train_100k"), "development_count": 100000,
         "train_csv": str(args.train_csv.resolve()), "split": split, "features": list(FEATURES), "seeds": list(SEEDS),
         "checkpoint_selection": "validation MSE in log10 chiN*", "hyperparameter_selection": "five-seed mean validation MAPE on original chiN* scale",
-        "final_test": str(root / "data/datasets/validation_seed42"),
+        "final_test": str(root / "data/datasets/n_test_2k_leakage_free_seed42"),
         "final_test_policy": "declared but never read or passed to this search; use only after selected values are frozen",
         "expected_runs": len(manifest), "slots_per_gpu": args.slots_per_gpu,
     }, indent=2), encoding="utf-8")

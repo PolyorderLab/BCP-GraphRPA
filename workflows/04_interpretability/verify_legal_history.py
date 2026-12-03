@@ -33,7 +33,7 @@ def main() -> None:
         if observed != count:
             raise AssertionError(f"{path.name}: expected {count} rows, found {observed}")
 
-    inputs = CODE_ROOT / "data/datasets/seed43_2k"
+    inputs = CODE_ROOT / "data/datasets/n_test_2k_leakage_free_seed43_independent"
     mat_count = len(list(inputs.glob("*.mat")))
     yaml_count = len(list(inputs.glob("*.yml")))
     if (mat_count, yaml_count) != (2000, 2000):

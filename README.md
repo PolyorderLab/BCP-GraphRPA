@@ -73,7 +73,7 @@ Figure notebooks and all verification checks below run on CPU. Full training and
 
 ### 2. Local Verification Commands
 
-Run these five checks to verify the data pipeline, label conversion, pretrained GNN checkpoint, counterfactual summary, and standalone Julia RPA solver:
+Run these six checks to verify the data pipeline, label conversion, canonical sequence serialization invariance, pretrained GNN checkpoint, counterfactual summary, and standalone Julia RPA solver:
 
 ```bash
 # 1. Verify MAT/YML pairing, split logic, exclusions, and target parsing on bundled examples
@@ -82,13 +82,16 @@ python data/check_data_pipeline.py
 # 2. Verify wavelength (L*/Rg) to wavevector (k*Rg) label conversion
 python src/check_label_conversion.py
 
-# 3. Load a frozen GNN checkpoint and run a CPU forward/training smoke test on bundled data
+# 3. Verify canonical polymer-type sequence serialization invariance (<1 s unit test)
+python -m unittest workflows/02_model_selection/transformer/test_transformer_polymer_type_canonicalization.py
+
+# 4. Load a frozen GNN checkpoint and run a CPU forward/training smoke test on bundled data
 python workflows/01_verification/verify_bundle.py --data-dir data/example/n_train_1k --device cpu
 
-# 4. Summarize matched block-placement counterfactual results from bundled outputs
+# 5. Summarize matched block-placement counterfactual results from bundled outputs
 python workflows/04_interpretability/run_block_placement_counterfactual.py --summarize-only
 
-# 5. Run the standalone Julia RPA stability-limit smoke test (Julia 1.12.7)
+# 6. Run the standalone Julia RPA stability-limit smoke test (Julia 1.12.7)
 julia --project=data/generation/rpa data/generation/rpa/smoke_test.jl
 ```
 
@@ -121,24 +124,23 @@ All data panels are plotted directly from bundled numerical files under `data/` 
 
 ## Workflows Overview
 
-- **`workflows/01_verification/`** — End-to-end bundle verification (`verify_bundle.py`) loading a frozen GNN checkpoint on `data/example/n_train_1k/`, and response-table export (`export_response_data.py`) for Fig. 3.
-- **`workflows/02_model_selection/`** — Validation-only model selection, hyperparameter screening, representation/descriptor ablations, block-stratified nested training-size scaling (`nested_scaling/`), and five-seed supplementary confirmation (`supplementary_confirmation/`) for the GNN (`gnn/`), descriptor MLP (`mlp/`), and canonical Transformer (`transformer/`). All families share the fixed 80k fitting pool, 20k internal validation set, and seeds `202601`–`202605`.
-- **`workflows/03_benchmark_evaluation/`** — Frozen-checkpoint inference on the independent 2,000-sample seed-43 in-domain test set (`in_domain/evaluate_{gnn,mlp,transformer}.py`) and on the 2,500-sample 6–10-block out-of-distribution extrapolation set (`block_extrapolation/evaluate_{gnn,mlp,transformer}.py`).
-- **`workflows/04_interpretability/`** — Mechanistic alignment of the frozen GNN with RPA correlations (`run_abtab2_rpa_gnn.py`, `run_abtab2_rpa_gnn_finalmodel.py`), leave-one-$\rho$ layerwise probes (`validate_abtab2_layerwise_leave_one_rho.py`), matched block-placement counterfactuals (`run_block_placement_counterfactual.py`), and legal growth-history sensitivity (`run_seed43_growth_history_sensitivity.py`).
-- **`workflows/05_kstar_transfer/`** — Cross-target $k^*$ transfer learning (`train_c2_kstar_transfer.py`, `run_c2_kstar_transfer_5seeds.py`), frozen 512-dimensional GNN embedding MLP probes (`train_c2_512_embedding_mlp_probe.py`), and five-seed label-budget curves (`train_kstar_label_curve_embedding_mlp.py`, `run_kstar_label_curve_5seeds.py`).
+- **`workflows/01_verification/`** — End-to-end bundle verification (`verify_bundle.py`) loading a frozen GNN checkpoint on `data/example/n_train_1k/`, response-table export (`export_response_data.py`), and standalone Fig. 3 topology/distribution rendering and four-panel composition (`redraw_ac_topologies_mpltex.py`, `redraw_bd_violin_seed43_mpltex.py`, `compose_acbd_four_panel.py`).
+- **`workflows/02_model_selection/`** — Validation-only model selection, hyperparameter screening (including the resume-safe iterative local grid `gnn/run_iterative_local_grid_v2.py`), representation/descriptor ablations, canonical sequence caching and invariance verification (`transformer/prepare_records_cache.py`, `transformer/audit_polymer_type_canonicalization.py`, `transformer/test_transformer_polymer_type_canonicalization.py`), block-stratified and nested training-size scaling (`nested_scaling/run_gnn_nested_training_size.py`, `nested_scaling/run_mlp_nested_training_size.py`, `src/models/gnn_external_validation_worker.py`), and five-seed supplementary confirmation (`supplementary_confirmation/`) for the GNN (`gnn/`), descriptor MLP (`mlp/`), and canonical Transformer (`transformer/`). All families share the fixed 80k fitting pool, 20k internal validation set, and seeds `202601`–`202605`.
+- **`workflows/03_benchmark_evaluation/`** — Frozen-checkpoint inference on the independent 2,000-sample seed-43 in-domain test set (`in_domain/evaluate_gnn.py`, `in_domain/evaluate_mlp.py`, `in_domain/evaluate_transformer.py`) and on the 2,500-sample 6–10-block out-of-distribution extrapolation set (`block_extrapolation/evaluate_gnn.py`, `block_extrapolation/evaluate_mlp.py`, `block_extrapolation/evaluate_transformer.py`), plus mechanistic diagnosis of Transformer 6–10-block extrapolation failure (`block_extrapolation/analyze_transformer_6to10_extrapolation.py`).
+- **`workflows/04_interpretability/`** — Alignment of the frozen GNN with RPA correlations (`run_abtab2_rpa_gnn.py`, `run_abtab2_rpa_gnn_finalmodel.py`, `finalize_abtab2_rpa_gnn_finalmodel.py`), leave-one-$\rho$ layerwise probes and PCA/Ridge sensitivity (`validate_abtab2_layerwise_leave_one_rho.py`, `run_abtab2_probe_sensitivity.py`), controlled 1–5-layer depth ablation (`train_depth_ablation.py`, `evaluate_depth_ablation.py`), matched block-placement counterfactuals (`run_block_placement_counterfactual.py`, `run_abtab2_matched_path_legal_histories.py`), and node-relabeling, canonical-indexing, and legal growth-history invariance audits (`test_c2_node_relabeling_sensitivity.py`, `audit_c2_canonical_indexing.py`, `run_seed43_growth_history_sensitivity.py`, `test_c2_legal_growth_history_seed43.py`).
+- **`workflows/05_kstar_transfer/`** — Cross-target $k^*$ transfer learning (`train_c2_kstar_transfer.py`, `run_c2_kstar_transfer_5seeds.py`), five-seed scratch baselines and seed-43 evaluation (`run_c2_512_scratch_5seeds.py`, `evaluate_scratch_seed43.py`), frozen 512-dimensional GNN embedding MLP probes (`train_c2_512_embedding_mlp_probe.py`), five-seed label-budget curves (`train_kstar_label_curve_embedding_mlp.py`, `run_kstar_label_curve_5seeds.py`), and cross-protocol aggregation/plotting (`aggregate_and_plot_transfer.py`).
 - **`workflows/06_composition_curves/`** — Five-seed GNN stability-limit predictions across composition grids and literature block-copolymer architectures (`generate_five_seed_phase_diagram_predictions.py`), plus Julia RPA recomputation (`recompute_rpa.py`, `rpa_calculator_julia.py`, `julia_generators/`).
 
 Every workflow script exposes its CLI options via `--help`.
 
 ### Running the $k^*$ Transfer Probe from Raw Records
 
-To reproduce the frozen-embedding $k^*$ probe from the Zenodo archives (`development_100k.tar.gz` and `final_in_domain_test_2k.zip`), unpack them under `data/datasets/` and run:
+To reproduce the frozen-embedding $k^*$ probe from the Zenodo archives (`development_100k.zip` and `test_seed43_2k.zip`), unpack them directly under `data/datasets/` and run:
 
 ```bash
 python -c "from pathlib import Path; Path('data/datasets').mkdir(parents=True, exist_ok=True)"
-tar -xzf development_100k.tar.gz -C data/datasets
-python -m zipfile -e final_in_domain_test_2k.zip data/datasets
-python -c "from pathlib import Path; p=Path('data/datasets'); (p/'n_train_100k').rename(p/'development_100k'); (p/'n_test_2k_leakage_free_seed43_independent').rename(p/'seed43_2k')"
+python -m zipfile -e development_100k.zip data/datasets
+python -m zipfile -e test_seed43_2k.zip data/datasets
 
 # Build the graph caches (100,000 development records and 2,000 independent test records)
 python workflows/05_kstar_transfer/train_c2_kstar_transfer.py \
@@ -172,13 +174,32 @@ Generators refuse to overwrite existing output directories. Use `--threads=1` fo
 ### Bundled Directly in This Repository
 
 - **Example raw records (`data/example/n_train_1k/`):** 1,000 paired MAT/YML records for loader verification and local CPU smoke tests.
-- **Canonical splits (`data/splits/`):** Fixed 80k/20k development split (`development_fixed_80k_20k_seed42.npz`), block-stratified nested subsets (`block_stratified_nested/`), machine-readable release manifests (`release_manifests/`), and split-construction scripts (`unified_sampling.py`, `build_leakage_free_test_2k.py`).
+- **Canonical splits & overlap audits (`data/splits/`):** Fixed 80k/20k development split (`development_fixed_80k_20k_seed42.npz`), block-stratified nested subsets (`block_stratified_nested/`), machine-readable release manifests (`release_manifests/`), split-construction scripts (`unified_sampling.py`, `build_leakage_free_test_2k.py`, `build_leakage_free_test_2w.py`), and the phase-diagram coordinate overlap audit (`audit_coordinate_points_in_100k.py`).
 - **Pretrained five-seed checkpoints (`checkpoints/`):** Frozen weights and metadata for `seed202601`–`seed202605` across `checkpoints/gnn/`, `checkpoints/mlp/`, and `checkpoints/transformer/`.
 - **Bundled analysis & figure data:** `data/architecture_distributions/`, `data/interpretability/`, `results/source_data/`, `results/tables/`, and `results/figures/`.
 
-### Full 100k Development & Independent Test Datasets
+### Full Development, Validation, Independent Test & OOD Datasets (Zenodo)
 
-Because the full raw MAT/YML datasets exceed Git repository size limits, the complete 100,000-record 2–5-block development pool (`development_100k.tar.gz`) and the independent 2,000-record seed-43 test set (`final_in_domain_test_2k.zip`) are archived on Zenodo at [https://doi.org/10.5281/zenodo.22685926](https://doi.org/10.5281/zenodo.22685926). All notebooks and summary scripts run without downloading the Zenodo archives.
+Because the full raw MAT/YML datasets exceed Git repository size limits, all four complete dataset archives are deposited on Zenodo at [https://doi.org/10.5281/zenodo.22685926](https://doi.org/10.5281/zenodo.22685926):
+
+| Zenodo Archive | Extracted Directory under `data/datasets/` | Contents |
+| --- | --- | --- |
+| `development_100k.zip` | `data/datasets/n_train_100k/` | 100,000 development architectures across 2–5 blocks (25,000 per block count), plus `fixed_dataset_splits_n_train_100k.pt` |
+| `validation_seed42_2k.zip` | `data/datasets/n_test_2k_leakage_free_seed42/` | 2,000 leakage-free validation architectures (500 per block count across 2–5 blocks) |
+| `test_seed43_2k.zip` | `data/datasets/n_test_2k_leakage_free_seed43_independent/` | 2,000 independent final in-domain test architectures (500 per block count across 2–5 blocks) |
+| `ood_6to10blocks_2500.zip` | `data/datasets/6to10blocks_500_each/` | 2,500 out-of-distribution 6–10-block architectures (500 per block count) |
+
+Extracting these archives directly under `data/datasets/` places each dataset at the exact default path expected by all full-scale training, model-selection, interpretability, transfer, and benchmark-evaluation scripts, allowing every workflow to run out of the box without path overrides:
+
+```bash
+python -c "from pathlib import Path; Path('data/datasets').mkdir(parents=True, exist_ok=True)"
+python -m zipfile -e development_100k.zip data/datasets
+python -m zipfile -e validation_seed42_2k.zip data/datasets
+python -m zipfile -e test_seed43_2k.zip data/datasets
+python -m zipfile -e ood_6to10blocks_2500.zip data/datasets
+```
+
+All figure-reproduction notebooks (`notebooks/main_figures.ipynb`, `notebooks/si_figures.ipynb`) and local verification checks run from bundled data without downloading the Zenodo archives.
 
 ### Wavelength and Wavevector Target Convention
 

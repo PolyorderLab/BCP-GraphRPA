@@ -24,7 +24,7 @@ from src.data_utils import load_and_process_dataset
 
 
 MODEL_ROOT = ROOT / "checkpoints/gnn"
-TEST_DIR = ROOT / "data/datasets/seed43_2k"
+TEST_DIR = ROOT / "data/datasets/n_test_2k_leakage_free_seed43_independent"
 OUTPUT_ROOT = ROOT / "results/seed43_inference/gnn"
 CACHE = OUTPUT_ROOT / "seed43_test_data_chiN.pt"
 SEEDS = tuple(range(202601, 202606))

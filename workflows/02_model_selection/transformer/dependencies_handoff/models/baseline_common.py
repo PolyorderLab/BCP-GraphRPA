@@ -29,8 +29,8 @@ sys.path.insert(0, str(ROOT))
 from src.plotting import compute_metrics, plot_parity_log
 
 
-TRAIN_DATA_DIR = str(ROOT / "data/datasets/development_100k")
-TEST_DATA_DIR = str(ROOT / "data/datasets/seed43_2k")
+TRAIN_DATA_DIR = str(ROOT / "data/datasets/n_train_100k")
+TEST_DATA_DIR = str(ROOT / "data/datasets/n_test_2k_leakage_free_seed43_independent")
 DEFAULT_IMAGE_DIR = str(ROOT / "results/chain_visualizations")
 OUTCOME_ROOT = str(ROOT / "results/transformer")
 SEEDS = [202601, 202602, 202603, 202604, 202605]

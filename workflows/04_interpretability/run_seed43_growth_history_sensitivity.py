@@ -22,7 +22,7 @@ CODE_ROOT = HERE.parents[1]
 from experiment_support import VirtualNodeWrapper, build_model, load_seed43_dataset
 
 
-DEFAULT_TEST_DIR = CODE_ROOT / "data/datasets/seed43_2k"
+DEFAULT_TEST_DIR = CODE_ROOT / "data/datasets/n_test_2k_leakage_free_seed43_independent"
 DEFAULT_CHECKPOINT_ROOT = CODE_ROOT / "checkpoints/gnn"
 DEFAULT_OUTPUT = CODE_ROOT / "data/interpretability/seed43"
 SEEDS = tuple(range(202601, 202606))

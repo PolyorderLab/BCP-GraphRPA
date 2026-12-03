@@ -45,8 +45,8 @@ from src.ira_graph_common import SingleTaskRegressor, VirtualNodeWrapper  # noqa
 from src.plotting import compute_metrics  # noqa: E402
 
 
-TRAIN_DATA_DIR = PROJECT_ROOT / "data/datasets/development_100k"
-TEST_DATA_DIR = PROJECT_ROOT / "data/datasets/seed43_2k"
+TRAIN_DATA_DIR = PROJECT_ROOT / "data/datasets/n_train_100k"
+TEST_DATA_DIR = PROJECT_ROOT / "data/datasets/n_test_2k_leakage_free_seed43_independent"
 FINALMODEL_ROOT = PROJECT_ROOT / "checkpoints/gnn"
 CHIN_GRAPH_CACHE = PROJECT_ROOT / "results/cache/n_train_100k_chiN_data.pt"
 SEEDS = (202601, 202602, 202603, 202604, 202605)
