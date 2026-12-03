@@ -1,47 +1,66 @@
-# Figure generation
+# Figure Generation Notebooks
 
-Run the notebooks from the repository root. The data figures read the bundled
-numeric CSV, JSON, NPZ, and YAML files; their plotting cells draw Matplotlib
-artists directly. They do not open a previously rendered panel to assemble a
-figure. The names below identify the corresponding manuscript figures.
+This directory contains the two Jupyter notebooks that regenerate the manuscript and Supplementary Information figures from bundled numerical data.
 
-| Paper figure | Output stem | Plotting notebook | Bundled input |
-| --- | --- | --- | --- |
-| Main 1 | `figure1_architecture_representation` | `main_figures.ipynb` (PPTX source) | `results/GINE_concise_editable.pptx` |
-| Main 2 | `figure_acbd_four_panel` | `main_figures.ipynb` | `data/figure_acbd/architecture/`, `data/figure_acbd/responses/` |
-| Main 3 | `in_domain_model_comparison` | `main_figures.ipynb` | `results/source_data/final_evaluation/` |
-| Main 4 | `Fig4_block_extrapolation` | `main_figures.ipynb` | `results/source_data/block_extrapolation/` |
-| Main 5 | `fig5_mechanistic_interpretability` | `main_figures.ipynb` | `data/mechanistic_interpretability/rpa/`, `data/mechanistic_interpretability/legal_histories/` |
-| Main 6 | `kstar_transfer_main_evidence` | `main_figures.ipynb` | `results/source_data/kstar_transfer/` |
-| Main 7 | `figure6_stability_limit_dashboard` | `main_figures.ipynb` | `results/source_data/composition_curves/five_seed_phase_diagram_predictions.json` |
-| Main 8 | `figure8_literature_architectures_stability_limits` | `main_figures.ipynb` | Same numeric JSON; architecture paths are drawn in the notebook |
-| Main 9 | `figure9_gine_encoder` | `main_figures.ipynb` (PPTX source) | `results/GINE_concise_editable.pptx` |
-| SI 1 | `in_domain_all_seed_parity` | `si_figures.ipynb` | `results/source_data/final_evaluation/` |
-| SI 2 | `in_domain_signed_relative_error` | `si_figures.ipynb` | Same |
-| SI 3 | `gnn_training_histories` | `si_figures.ipynb` | Same |
-| SI 4 | `mlp_training_histories` | `si_figures.ipynb` | `results/source_data/mlp/` |
-| SI 5 | `final_transformer_training_histories` | `si_figures.ipynb` | `results/source_data/transformer/` |
-| SI 6 | `ood_all_seed_parity` | `si_figures.ipynb` | `results/source_data/block_extrapolation/` |
-| SI 7 | `abtab2_grid_robustness` | `si_figures.ipynb` | `data/mechanistic_interpretability/rpa/` |
-| SI 8 | `kstar_transfer_n100_all_seed_parity` | `si_figures.ipynb` | `results/source_data/kstar_transfer/limited_n100/` |
-| SI 9 | `kstar_transfer_n100_signed_relative_error` | `si_figures.ipynb` | Same |
-| SI 10 | `kstar_transfer_all_seed_parity` | `si_figures.ipynb` | `results/source_data/kstar_transfer/` |
-| SI 11 | `kstar_transfer_signed_relative_error` | `si_figures.ipynb` | Same |
-| SI 12 | `gnn_hyperparameter_screening` | `si_figures.ipynb` | `results/source_data/gnn/` |
-| SI 13 | `gnn_representation_ablation` | `si_figures.ipynb` | Same |
-| SI 14 | `gnn_training_size` | `si_figures.ipynb` | Same |
-| SI 15 | `descriptor_screening_a` | `si_figures.ipynb` | `results/source_data/mlp/` |
-| SI 16 | `descriptor_screening_b` | `si_figures.ipynb` | Same |
-| SI 17 | `descriptor_screening_c` | `si_figures.ipynb` | Same |
-| SI 18 | `descriptor_selection_signals` | `si_figures.ipynb` | Same |
-| SI 19 | `mlp_hyperparameter_screening` | `si_figures.ipynb` | Same |
-| SI 20 | `mlp_training_size` | `si_figures.ipynb` | Same |
-| SI 21 | `descriptor_ablation` | `si_figures.ipynb` | Same |
-| SI 22 | `transformer_hyperparameter_screening` | `si_figures.ipynb` | `results/source_data/transformer/` |
-| SI 23 | `transformer_training_size` | `si_figures.ipynb` | Same |
+## Execution Instructions
 
-Figs. 1 and 9 are editable schematics in `results/GINE_concise_editable.pptx`;
-the main notebook displays their exported images. Other figures are plotted
-from local numeric data. Both notebooks display an inline preview for every
-figure. Generated plots represent the reported data, but their typography and
-layout may differ from the final manuscript artwork.
+Run Jupyter from the **repository root** with the project environment active so all relative paths resolve cleanly:
+
+```bash
+conda activate tapd
+python -m notebook notebooks/
+```
+
+Or execute non-interactively with `nbconvert`:
+
+```bash
+jupyter nbconvert --to notebook --execute --inplace notebooks/main_figures.ipynb
+jupyter nbconvert --to notebook --execute --inplace notebooks/si_figures.ipynb
+```
+
+- All data figures read bundled CSV, JSON, NPZ, and YAML inputs under `data/` and `results/source_data/` and render directly with Matplotlib on CPU without retraining.
+- Generated outputs are saved under `results/reproduced/` without modifying any bundled numerical inputs.
+- Main Figs. 1 and 2 are editable vector schematics stored in `results/GINE_concise_editable.pptx`; `main_figures.ipynb` displays their exported images inline.
+- Typography and spacing in regenerated panels may differ slightly from the final typeset manuscript artwork, while all plotted numerical values match the reported results.
+
+## Main-Text Figures (`main_figures.ipynb`)
+
+| Paper Figure | Description | Primary Bundled Inputs |
+| --- | --- | --- |
+| **Fig. 1** | Chain architecture and junction–block graph representation (schematic) | `results/GINE_concise_editable.pptx`, `results/figures/schematics/figure1_architecture_representation.png` |
+| **Fig. 2** | GINE encoder architecture (schematic) | `results/GINE_concise_editable.pptx`, `results/figures/schematics/figure9_gine_encoder.png` |
+| **Fig. 3** | Architecture-space and $(\chi N)^*$ response distributions | `data/architecture_distributions/architecture/`, `data/architecture_distributions/responses/` |
+| **Fig. 4** | Independent seed-43 test-set model comparison (GNN, MLP, Transformer) | `results/source_data/in_domain/` |
+| **Fig. 5** | Block-count extrapolation across 6–10 blocks | `results/source_data/block_extrapolation/` |
+| **Fig. 6** | Alignment of GNN representations with RPA correlations | `data/interpretability/rpa/`, `data/interpretability/legal_histories/` |
+| **Fig. 7** | Cross-target $k^*$ transfer learning and label-budget efficiency | `results/source_data/kstar_transfer/main_evidence/`, `results/source_data/kstar_transfer/full_data/` |
+| **Fig. 8** | Stability-limit curves across composition for model architectures | `results/source_data/composition_curves/five_seed_phase_diagram_predictions.json` |
+| **Fig. 9** | Stability-limit predictions for literature block-copolymer architectures | `results/source_data/composition_curves/five_seed_phase_diagram_predictions.json` |
+
+## Supplementary Information Figures (`si_figures.ipynb`)
+
+| Paper Figure | Description | Primary Bundled Inputs |
+| --- | --- | --- |
+| **Fig. S1** | In-domain all-seed parity plots | `results/source_data/in_domain/` |
+| **Fig. S2** | In-domain signed relative error distributions | `results/source_data/in_domain/` |
+| **Fig. S3** | GNN training histories (5 seeds) | `results/source_data/in_domain/gnn_training_histories/` |
+| **Fig. S4** | Descriptor MLP training histories (5 seeds) | `results/source_data/in_domain/mlp/` |
+| **Fig. S5** | Canonical Transformer training histories (5 seeds) | `results/source_data/in_domain/transformer/` |
+| **Fig. S6** | 6–10-block extrapolation all-seed parity plots | `results/source_data/block_extrapolation/` |
+| **Fig. S7** | ABTAB2 grid-wise robustness for mechanistic alignment | `data/interpretability/rpa/` |
+| **Fig. S8** | Limited-label ($N = 100$) $k^*$ transfer all-seed parity | `results/source_data/kstar_transfer/limited_n100/` |
+| **Fig. S9** | Limited-label ($N = 100$) $k^*$ transfer signed relative error | `results/source_data/kstar_transfer/limited_n100/` |
+| **Fig. S10** | Full-data $k^*$ transfer all-seed parity | `results/source_data/kstar_transfer/full_data/` |
+| **Fig. S11** | Full-data $k^*$ transfer signed relative error | `results/source_data/kstar_transfer/full_data/` |
+| **Fig. S12** | GNN hyperparameter screening | `results/source_data/model_selection/gnn/` |
+| **Fig. S13** | GNN graph-representation ablations | `results/source_data/model_selection/gnn/` |
+| **Fig. S14** | GNN nested training-size scaling | `results/source_data/model_selection/nested_scaling/gnn/` |
+| **Fig. S15** | Descriptor screening (part A) | `results/source_data/model_selection/mlp/descriptor_selection_80k/` |
+| **Fig. S16** | Descriptor screening (part B) | `results/source_data/model_selection/mlp/descriptor_selection_80k/` |
+| **Fig. S17** | Descriptor screening (part C) | `results/source_data/model_selection/mlp/descriptor_selection_80k/` |
+| **Fig. S18** | Descriptor selection signals | `results/source_data/model_selection/mlp/descriptor_selection_80k/` |
+| **Fig. S19** | MLP hyperparameter screening | `results/source_data/model_selection/mlp/hyperparameter_selection_80k/` |
+| **Fig. S20** | MLP nested training-size scaling | `results/source_data/model_selection/nested_scaling/mlp/` |
+| **Fig. S21** | Descriptor group/feature ablation | `results/source_data/model_selection/mlp/ablation_validation_only/` |
+| **Fig. S22** | Transformer hyperparameter screening | `results/source_data/model_selection/transformer/` |
+| **Fig. S23** | Transformer nested training-size scaling | `results/source_data/model_selection/nested_scaling/transformer/` |

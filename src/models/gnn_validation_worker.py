@@ -16,10 +16,11 @@ import torch.nn as nn
 from torch.utils.data import Subset
 from torch_geometric.loader import DataLoader
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "workflows/02_model_selection/supplementary_confirmation"))
 
-from mainmodel.scripts import train_single_chin_supplementary_confirmation as source
+import train_single_chin_supplementary_confirmation as source
 from src.data_utils import load_and_process_dataset
 from src.plotting import compute_metrics
 
