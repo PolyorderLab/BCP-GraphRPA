@@ -176,12 +176,14 @@ def derive_kstar_cache_from_chin_graphs(path: Path, cache: Path):
     return dataset
 
 
-def load_dataset(path: Path, cache: Path | None):
+def load_dataset(path: Path, cache: Path | None, expected_count: int | None = None):
     if cache is not None and cache.exists():
         return torch.load(cache, map_location="cpu", weights_only=False)
     if cache is not None and path == TRAIN_DATA_DIR and CHIN_GRAPH_CACHE.exists():
         return derive_kstar_cache_from_chin_graphs(path, cache)
     dataset = load_and_process_dataset(str(path), task_type=TASK_TYPE)
+    if expected_count is not None and len(dataset) != expected_count:
+        raise ValueError(f"Loaded {len(dataset)} of {expected_count} records from {path}. Check the MAT/YML pairs.")
     if cache is not None:
         cache.parent.mkdir(parents=True, exist_ok=True)
         temporary = cache.with_suffix(cache.suffix + f".tmp.{os.getpid()}")
@@ -385,6 +387,22 @@ def evaluate_seed43(model, args, device, output_dir):
 
 
 def run(args) -> None:
+    if args.prepare_data_cache_only:
+        if args.train_cache is None or args.test_cache is None:
+            raise ValueError("--prepare-data-cache-only requires --train-cache and --test-cache")
+        if args.train_cache.resolve() == args.test_cache.resolve():
+            raise ValueError("Use separate train and test cache paths")
+        for directory, count in ((TRAIN_DATA_DIR, 100000), (TEST_DATA_DIR, 2000)):
+            if sum(1 for _ in directory.glob("*.mat")) != count:
+                raise ValueError(f"Expected {count} MAT records in {directory}")
+        for directory, cache, count in ((TRAIN_DATA_DIR, args.train_cache, 100000),
+                                        (TEST_DATA_DIR, args.test_cache, 2000)):
+            if len(load_dataset(directory, cache, expected_count=count)) != count:
+                raise ValueError(f"Unexpected record count in {cache}")
+        print("Prepared caches: train=100000, seed43_test=2000")
+        return
+    if args.transfer_mode is None or args.seed is None or args.output_dir is None:
+        raise ValueError("Training requires --transfer-mode, --seed and --output-dir")
     seed_everything(args.seed)
     device = torch.device(args.device)
     model = build_model(device)
@@ -407,13 +425,6 @@ def run(args) -> None:
             f"forward shape={forward_shape}"
         )
     if args.validate_checkpoint_only:
-        return
-    if args.prepare_data_cache_only:
-        if args.train_cache is None or args.test_cache is None:
-            raise ValueError("--prepare-data-cache-only requires --train-cache and --test-cache")
-        train_source = load_dataset(TRAIN_DATA_DIR, args.train_cache)
-        test_source = load_dataset(TEST_DATA_DIR, args.test_cache)
-        print(f"Prepared caches: train={len(train_source)}, seed43_test={len(test_source)}")
         return
 
     if args.output_dir.exists():
@@ -539,9 +550,9 @@ def run(args) -> None:
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--transfer-mode", required=True, choices=TRANSFER_MODES)
-    parser.add_argument("--seed", required=True, type=int, choices=SEEDS)
-    parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--transfer-mode", choices=TRANSFER_MODES)
+    parser.add_argument("--seed", type=int, choices=SEEDS)
+    parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--device", default="cuda:0" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--epochs", type=int, default=EPOCHS)
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
