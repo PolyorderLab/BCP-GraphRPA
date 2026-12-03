@@ -126,7 +126,7 @@ All data panels are plotted directly from bundled numerical files under `data/` 
 
 - **`workflows/01_verification/`** — End-to-end bundle verification (`verify_bundle.py`) loading a frozen GNN checkpoint on `data/example/n_train_1k/`, response-table export (`export_response_data.py`), and standalone Fig. 3 topology/distribution rendering and four-panel composition (`redraw_ac_topologies_mpltex.py`, `redraw_bd_violin_seed43_mpltex.py`, `compose_acbd_four_panel.py`).
 - **`workflows/02_model_selection/`** — Validation-only model selection, hyperparameter screening (including the resume-safe iterative local grid `gnn/run_iterative_local_grid_v2.py`), representation/descriptor ablations, canonical sequence caching and invariance verification (`transformer/prepare_records_cache.py`, `transformer/audit_polymer_type_canonicalization.py`, `transformer/test_transformer_polymer_type_canonicalization.py`), block-stratified and nested training-size scaling (`nested_scaling/run_gnn_nested_training_size.py`, `nested_scaling/run_mlp_nested_training_size.py`, `src/models/gnn_external_validation_worker.py`), and five-seed supplementary confirmation (`supplementary_confirmation/`) for the GNN (`gnn/`), descriptor MLP (`mlp/`), and canonical Transformer (`transformer/`). All families share the fixed 80k fitting pool, 20k internal validation set, and seeds `202601`–`202605`.
-- **`workflows/03_benchmark_evaluation/`** — Frozen-checkpoint inference on the independent 2,000-sample seed-43 in-domain test set (`in_domain/evaluate_gnn.py`, `in_domain/evaluate_mlp.py`, `in_domain/evaluate_transformer.py`) and on the 2,500-sample 6–10-block out-of-distribution extrapolation set (`block_extrapolation/evaluate_gnn.py`, `block_extrapolation/evaluate_mlp.py`, `block_extrapolation/evaluate_transformer.py`), plus mechanistic diagnosis of Transformer 6–10-block extrapolation failure (`block_extrapolation/analyze_transformer_6to10_extrapolation.py`).
+- **`workflows/03_benchmark_evaluation/`** — Frozen-checkpoint inference on the independent 2,000-sample seed-43 in-domain test set (`in_domain/evaluate_gnn.py`, `in_domain/evaluate_mlp.py`, `in_domain/evaluate_transformer.py`), on the 2,500-sample 6–10-block out-of-distribution extrapolation set (`block_extrapolation/evaluate_gnn.py`, `block_extrapolation/evaluate_mlp.py`, `block_extrapolation/evaluate_transformer.py`), and on the 1,500-sample higher-functionality benchmark (`block_extrapolation/evaluate_high_branching.py`), plus mechanistic diagnosis of Transformer extrapolation failure (`block_extrapolation/analyze_transformer_6to10_extrapolation.py`).
 - **`workflows/04_interpretability/`** — Alignment of the frozen GNN with RPA correlations (`run_abtab2_rpa_gnn.py`, `run_abtab2_rpa_gnn_finalmodel.py`, `finalize_abtab2_rpa_gnn_finalmodel.py`), leave-one-$\rho$ layerwise probes and PCA/Ridge sensitivity (`validate_abtab2_layerwise_leave_one_rho.py`, `run_abtab2_probe_sensitivity.py`), controlled 1–5-layer depth ablation (`train_depth_ablation.py`, `evaluate_depth_ablation.py`), matched block-placement counterfactuals (`run_block_placement_counterfactual.py`, `run_abtab2_matched_path_legal_histories.py`), and node-relabeling, canonical-indexing, and legal growth-history invariance audits (`test_c2_node_relabeling_sensitivity.py`, `audit_c2_canonical_indexing.py`, `run_seed43_growth_history_sensitivity.py`, `test_c2_legal_growth_history_seed43.py`).
 - **`workflows/05_kstar_transfer/`** — Cross-target $k^*$ transfer learning (`train_c2_kstar_transfer.py`, `run_c2_kstar_transfer_5seeds.py`), five-seed scratch baselines and seed-43 evaluation (`run_c2_512_scratch_5seeds.py`, `evaluate_scratch_seed43.py`), frozen 512-dimensional GNN embedding MLP probes (`train_c2_512_embedding_mlp_probe.py`), five-seed label-budget curves (`train_kstar_label_curve_embedding_mlp.py`, `run_kstar_label_curve_5seeds.py`), and cross-protocol aggregation/plotting (`aggregate_and_plot_transfer.py`).
 - **`workflows/06_composition_curves/`** — Five-seed GNN stability-limit predictions across composition grids and literature block-copolymer architectures (`generate_five_seed_phase_diagram_predictions.py`), plus Julia RPA recomputation (`recompute_rpa.py`, `rpa_calculator_julia.py`, `julia_generators/`).
@@ -165,6 +165,7 @@ The Julia architecture generators in `data/generation/` use Julia 1.12.7 (`data/
 julia --project=data/generation -e "using Pkg; Pkg.instantiate()"
 julia --threads=1 data/generation/number_5.jl --count-per-block 2 --seed 42 --output-dir data/datasets/smoke_2to5
 julia data/generation/generate_6block_transfer_test.jl --block-counts 6,7,8,9,10 --count-per-block 1 --seed 20260707 --output-dir data/datasets/smoke_ood
+julia data/generation/generate_high_branching_test.jl --count-per-group 2 --seed 20261204 --output-dir data/datasets/smoke_high_branching
 ```
 
 Generators refuse to overwrite existing output directories. Use `--threads=1` for deterministic small checks.
@@ -180,7 +181,7 @@ Generators refuse to overwrite existing output directories. Use `--threads=1` fo
 
 ### Full Development, Validation, Independent Test & OOD Datasets (Zenodo)
 
-Because the full raw MAT/YML datasets exceed Git repository size limits, all four complete dataset archives are deposited on Zenodo at [https://doi.org/10.5281/zenodo.22685926](https://doi.org/10.5281/zenodo.22685926):
+Because the full raw MAT/YML datasets exceed Git repository size limits, all five complete dataset archives are deposited on Zenodo at [https://doi.org/10.5281/zenodo.22685926](https://doi.org/10.5281/zenodo.22685926):
 
 | Zenodo Archive | Extracted Directory under `data/datasets/` | Contents |
 | --- | --- | --- |
@@ -188,6 +189,7 @@ Because the full raw MAT/YML datasets exceed Git repository size limits, all fou
 | `validation_seed42_2k.zip` | `data/datasets/n_test_2k_leakage_free_seed42/` | 2,000 leakage-free validation architectures (500 per block count across 2–5 blocks) |
 | `test_seed43_2k.zip` | `data/datasets/n_test_2k_leakage_free_seed43_independent/` | 2,000 independent final in-domain test architectures (500 per block count across 2–5 blocks) |
 | `ood_6to10blocks_2500.zip` | `data/datasets/6to10blocks_500_each/` | 2,500 out-of-distribution 6–10-block architectures (500 per block count) |
+| `ood_high_branching_1500.zip` | `data/datasets/high_branching_500_each/` | 1,500 higher-functionality architectures (500 each for 5-arm stars, 6-block 5-branch chains, and 6-arm stars) |
 
 Extracting these archives directly under `data/datasets/` places each dataset at the exact default path expected by all full-scale training, model-selection, interpretability, transfer, and benchmark-evaluation scripts, allowing every workflow to run out of the box without path overrides:
 
@@ -197,6 +199,7 @@ python -m zipfile -e development_100k.zip data/datasets
 python -m zipfile -e validation_seed42_2k.zip data/datasets
 python -m zipfile -e test_seed43_2k.zip data/datasets
 python -m zipfile -e ood_6to10blocks_2500.zip data/datasets
+python -m zipfile -e ood_high_branching_1500.zip data/datasets
 ```
 
 All figure-reproduction notebooks (`notebooks/main_figures.ipynb`, `notebooks/si_figures.ipynb`) and local verification checks run from bundled data without downloading the Zenodo archives.

@@ -1,0 +1,40 @@
+accepted_total: 1500
+groups:
+  - "5arm_star"
+  - "6block_5branch"
+  - "6arm_star"
+chiN_min: 0.1
+per_group:
+  "6block_5branch":
+    skipped_range: 0
+    block_count: 6
+    attempted: 500
+    topology_label: "Branched_6blocks_d5"
+    skipped_duplicate: 0
+    accepted: 500
+    skipped_error: 0
+    max_degree: 5
+  "5arm_star":
+    skipped_range: 0
+    block_count: 5
+    attempted: 500
+    topology_label: "Star_5arm_d5"
+    skipped_duplicate: 0
+    accepted: 500
+    skipped_error: 0
+    max_degree: 5
+  "6arm_star":
+    skipped_range: 0
+    block_count: 6
+    attempted: 500
+    topology_label: "Star_6arm_d6"
+    skipped_duplicate: 0
+    accepted: 500
+    skipped_error: 0
+    max_degree: 6
+seed: 20261204
+output_dir: "d:\\2026\\paper\\TAPD\\sourcecode\\code\\data\\generation\\..\\datasets\\high_branching_500_each"
+minimum_f: 0.03
+total_target: 1500
+chiN_max: 1000.0
+count_per_group: 500
