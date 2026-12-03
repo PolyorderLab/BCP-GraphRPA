@@ -12,35 +12,35 @@ using MAT
 
 BLAS.set_num_threads(1)
 
-# ================= 1. 生成链结构的唯一签名(用于去重) =================
+# ================= 1. Build a unique signature for chain deduplication =================
 function get_chain_signature(chain::BlockCopolymer, topo_type::String)
     blocks = chain.blocks
     n = length(blocks)
     
-    # 提取 segment 类型序列 (A=1, B=0)
+    # Extract segment type sequence (A=1, B=0)
     seg_types = Int[]
     for b in blocks
         label = string(b.segment.label)
         push!(seg_types, occursin("A", label) ? 1 : 0)
     end
     
-    # 嵌段数量不同,精度不同:
-    # - 2嵌段:使用 6 位小数(确保能生成 30000+ 个唯一签名)
-    # - 3-5嵌段:使用 4 位小数
+    # Precision depends on block count:
+    # - 2 blocks: 6 decimal places (supports 30,000+ unique signatures)
+    # - 3-5 blocks: 4 decimal places
     if n == 2
         f_vals = round.([b.f for b in blocks], digits=6)
     else
         f_vals = round.([b.f for b in blocks], digits=4)
     end
     
-    # 构建签名:拓扑类型 + block数 + segment序列 + f序列
+    # Construct signature: topology type + block count + segment sequence + volume fractions
     seg_str = join(seg_types, ",")
     f_str   = join(f_vals, ",")
     
     return "$(topo_type)_$(n)_$(seg_str)_$(f_str)"
 end
 
-# ================= 2. 高效且不越界的随机体积分数切分函数 =================
+# ================= 2. Bounded random volume-fraction partition helper =================
 function rand_positive_numbers(rng::AbstractRNG, n::Int, total::Float64, minimum::Float64)
     total_int = round(Int, 1000 * total)
     min_int = round(Int, 1000 * minimum)
@@ -50,7 +50,7 @@ function rand_positive_numbers(rng::AbstractRNG, n::Int, total::Float64, minimum
         if min_int <= upper_bound
             number = rand(rng, min_int:upper_bound)
         else
-            number = min_int # 兜底限幅
+            number = min_int # Fallback clamp
         end
         push!(numbers, number)
     end
@@ -58,8 +58,8 @@ function rand_positive_numbers(rng::AbstractRNG, n::Int, total::Float64, minimum
     return numbers[2:end] ./ 1000.0
 end
 
-# ================= 新增:纯随机图论生长算法核心 =================
-# 1. 高效且不越界的随机体积分数切分函数
+# ================= Random tree-based architecture generation core =================
+# 1. Bounded continuous random partition of volume fractions
 function get_random_f(rng::AbstractRNG, num_segments::Int, total_f::Float64, f_min::Float64)
     if num_segments == 0 return Float64[] end
     if num_segments == 1 return [total_f] end
@@ -72,24 +72,24 @@ function get_random_f(rng::AbstractRNG, num_segments::Int, total_f::Float64, f_m
     return gaps .* remaining .+ f_min
 end
 
-# 2. 完美无环、智能着色的随机拓扑生成器
+# 2. Acyclic random topology generator with alternating linear-junction coloring
 function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minimum_f=0.03)
-    # [步骤一] 随机整体体积分数
-    # 两嵌段使用更宽的范围 [0.001, 0.999],提供 ~1000*998 ≈ 998000 个唯一 fA 值
-    # 配合 6 位小数的签名精度,理论上可生成 ~10^6 级别唯一样本
+    # [Step 1] Sample overall A-block volume fraction
+    # Use a wider range [0.001, 0.999] for diblocks; with 6-digit signature precision,
+    # this supports up to ~10^6 unique diblock compositions
     if total_blocks == 2
-        fA = rand(rng) * 0.998 + 0.001  # 连续均匀采样 [0.001, 0.999]
+        fA = rand(rng) * 0.998 + 0.001  # Continuous uniform sampling on [0.001, 0.999]
     else
-        fA = rand(rng) * 0.90 + 0.05  # 3-5嵌段保持 [0.05, 0.95]
+        fA = rand(rng) * 0.90 + 0.05  # Keep [0.05, 0.95] for 3-5 blocks
     end
     
-    # [步骤二] 树状图(Tree)严格生长,数学上100%无环
+    # [Step 2] Grow a strict tree graph (guaranteed acyclic)
     edges = Tuple{Int, Int}[]
     degrees = Dict{Int, Int}(1 => 0)
     active_nodes = [1]
     
     for new_node in 2:(total_blocks + 1)
-        # 为了符合高分子物理,限制单个节点最多连 4 根线
+        # Cap junction functionality at degree 4 to keep architectures physically realistic
         candidates = [n for n in active_nodes if degrees[n] < 4]
         if isempty(candidates)
             candidates = active_nodes
@@ -102,10 +102,10 @@ function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minim
         push!(active_nodes, new_node)
     end
     
-    # [步骤三] 图着色:强制过滤无效的"同色线型相连"
+    # [Step 3] Edge coloring: forbid same-species blocks meeting at degree-2 linear junctions
     edge_colors = Vector{Symbol}(undef, total_blocks)
     edge_adj = [Int[] for _ in 1:total_blocks]
-    # 找到所有共享度数为 2 节点的边 (即线型相连的边)
+    # Find all pairs of edges sharing a degree-2 node (linearly connected blocks)
     for i in 1:total_blocks
         for j in i+1:total_blocks
             u1, v1 = edges[i]
@@ -118,31 +118,31 @@ function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minim
         end
     end
     
-    # 贪心着色:相邻线型边必须异色
+    # Greedy coloring: linearly adjacent blocks must alternate species
     for i in 1:total_blocks
         forbidden = [edge_colors[j] for j in edge_adj[i] if isassigned(edge_colors, j)]
         choices = setdiff([:A, :B], forbidden)
-        # 如果是复杂星型节点导致没得选,才随机分配;线型必定异色
+        # Fall back to random assignment only if all colors are forbidden; linear pairs always alternate
         edge_colors[i] = isempty(choices) ? rand(rng, [:A, :B]) : rand(rng, choices)
     end
     
-    # 确保体系必须是共聚物(有A也有B)
+    # Ensure the generated chain is a copolymer containing both A and B blocks
     if !(:A in edge_colors) edge_colors[rand(rng, 1:total_blocks)] = :A end
     if !(:B in edge_colors) edge_colors[rand(rng, 1:total_blocks)] = :B end
     
-    # [步骤四] 分配体积分数
+    # [Step 4] Assign block volume fractions
     num_A = count(==( :A ), edge_colors)
     num_B = total_blocks - num_A
     f_A_list = get_random_f(rng, num_A, fA, minimum_f)
     f_B_list = get_random_f(rng, num_B, 1.0 - fA, minimum_f)
     
-    # [步骤五] 打包实体 PolymerBlock
+    # [Step 5] Assemble PolymerBlock instances
     idx_A, idx_B = 1, 1
     blocks = PolymerBlock[]
     
     for i in 1:total_blocks
         u, v = edges[i]
-        # 根据统计好的度数,精准判断是 FreeEnd 还是 BranchPoint
+        # Classify each node as FreeEnd (degree 1) or BranchPoint (degree > 1)
         node_u = degrees[u] > 1 ? BranchPoint(Symbol("N$u")) : FreeEnd(Symbol("N$u"))
         node_v = degrees[v] > 1 ? BranchPoint(Symbol("N$v")) : FreeEnd(Symbol("N$v"))
         
@@ -165,7 +165,7 @@ function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minim
     return chain, topo_type, total_blocks
 end
 
-# ================= 原有:向GNN特征矩阵的提取映射 (保持不变) =================
+# ================= Extract padded GNN graph tensors from a chain =================
 function polymer_to_gnn(chain; N_max::Int=20, D_feat::Int=2)
     blocks = chain.blocks
     N_blocks = length(blocks)
@@ -199,7 +199,7 @@ function polymer_to_gnn(chain; N_max::Int=20, D_feat::Int=2)
     for (idx, e) in enumerate(edges_obj)
         u, v = Graphs.src(e), Graphs.dst(e)
         
-        # 使用 Polymer._sort_tuple2 来匹配 edge2block 的键格式
+        # Match the canonical sorted key format used by graph.edge2block
         edge_key = u < v ? (u, v) : (v, u)
 
         if haskey(graph.edge2block, edge_key)
@@ -208,7 +208,7 @@ function polymer_to_gnn(chain; N_max::Int=20, D_feat::Int=2)
             label_str = string(block.segment.label)
             type_val = occursin("A", label_str) ? 1.0f0 : 0.0f0
         else
-            @warn "未找到边 ($u, $v) 对应的块属性,使用默认值"
+            @warn "Block attributes not found for edge ($u, $v); using fallback defaults"
             f_val, type_val = 0.0f0, 0.5f0
         end
         
@@ -222,9 +222,9 @@ function polymer_to_gnn(chain; N_max::Int=20, D_feat::Int=2)
     return F_pad, edge_index, edge_attr
 end
 
-# ================= 多线程并行采样与 RPA 计算 (按嵌段数量分组生成) =================
+# ================= Multi-threaded sampling and RPA evaluation by block count =================
 function run_generation_by_blockcount(targets::Dict{Int, Int})
-    # targets: Dict{嵌段数 => 目标数量}
+    # targets: Dict{block_count => target_sample_count}
     
     datasets = Dict{Int, Any}()
     seen_signatures = Dict{Int, Set{String}}()
@@ -243,9 +243,9 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
     num_threads = Threads.nthreads()
     total_target = sum(values(targets))
     target_keys = collect(keys(targets))
-    println("多线程分组生产模式 | 线程数: $num_threads | 目标总量: $total_target")
+    println("Multi-threaded grouped generation | threads: $num_threads | total target: $total_target")
     for n in sort(target_keys)
-        println("  - $n 嵌段: $(targets[n]) 个")
+        println("  - $n blocks: $(targets[n]) samples")
     end
     start_time = time()
 
@@ -254,7 +254,7 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
             local_rng = MersenneTwister(generation_seed + Threads.threadid())
             
             while true
-                # 检查是否所有组都已达标
+                # Check whether all block-count groups have reached their target counts
                 all_done = true
                 for n in sort(target_keys)
                     c = lock(data_locks[n]) do
@@ -267,7 +267,7 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
                 end
                 all_done && break
                 
-                # 随机选择一个还未达标的嵌段数量
+                # Randomly choose a block-count group that still needs samples
                 candidates = [n for n in target_keys if lock(data_locks[n]) do
                     length(datasets[n]) < targets[n]
                 end]
@@ -277,7 +277,7 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
                 chain, topo_type, n_b = generate_random_architecture(local_rng, target_blocks; minimum_f=0.03)
                 n_max_val = 32
                 
-                # 去重检查
+                # Deduplication check
                 sig = get_chain_signature(chain, topo_type)
                 is_new = lock(seen_lock) do
                     if sig in seen_signatures[target_blocks]
@@ -303,7 +303,7 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
                                     push!(datasets[target_blocks], (gnn_out..., Float32(χN_star), Float32(k_star), topo_type, chain))
                                     stats[target_blocks][topo_type] = get(stats[target_blocks], topo_type, 0) + 1
                                     
-                                    # 统计总体进度
+                                    # Report overall progress
                                     current_counts = [length(datasets[n]) for n in sort(target_keys)]
                                     total_current = sum(current_counts)
                                     
@@ -317,7 +317,7 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
                                         count_str = join(["$n:$v" for (n,v) in zip(sort(target_keys), current_counts)], " ")
                                         dup_total = sum(length, values(seen_signatures))
                                         dup_pct = round(dup_total / (total_current + dup_total) * 100, digits=1)
-                                        print("\r\x1b[K>> $percent% ($total_current/$total_target) | 过滤:$dup_pct% | ETA: $(eta_h)h$(eta_m)m | $count_str")
+                                        print("\r\x1b[K>> $percent% ($total_current/$total_target) | seen:$dup_pct% | ETA: $(eta_h)h$(eta_m)m | $count_str")
                                         flush(stdout)
                                     end
                                 end
@@ -331,12 +331,12 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
         end
     end
     
-    println("\n\n 生成完成!各嵌段数量分布:")
+    println("\n\nGeneration complete! Sample distribution by block count:")
     stat_keys = collect(keys(stats))
     for n in sort(stat_keys)
-        println("  [$n 嵌段]")
+        println("  [$n blocks]")
         for (k, v) in stats[n]
-            println("    - $k: $v 样本")
+            println("    - $k: $v samples")
         end
     end
     return datasets, stats
@@ -355,26 +355,26 @@ output_base_dir = option("--output-dir", joinpath(@__DIR__, "..", "datasets", "r
 ispath(output_base_dir) && error("Output already exists: $output_base_dir")
 mkpath(output_base_dir)
 
-# 定义每个嵌段数量的目标数量
+# Target sample count for each block-count group (2 to 5 blocks)
 targets = Dict(n => count_per_block for n in 2:5)
 datasets, final_stats = run_generation_by_blockcount(targets)
 
 txt_path = joinpath(output_base_dir, "nnumber_summary.txt")
 open(txt_path, "w") do file
-    println(file, "生成完成!各嵌段数量分布:")
+    println(file, "Generation complete! Sample distribution by block count:")
     final_stat_keys = collect(keys(final_stats))
     for n in sort(final_stat_keys)
-        println(file, "  [$n 嵌段]")
+        println(file, "  [$n blocks]")
         for (k, v) in final_stats[n]
-            println(file, "    - $k: $v 样本")
+            println(file, "    - $k: $v samples")
         end
     end
 end
-println("\n统计报告已保存至: $txt_path")
+println("\nSummary report saved to: $txt_path")
 
-println("\n开始将数据集按嵌段数量拆分并保存到子文件夹...")
+println("\nSaving samples to per-block-count subdirectories...")
 
-# 为每个嵌段数量创建子文件夹并保存
+# Create one subdirectory per block count and write .mat and .yml files
 dataset_keys = collect(keys(datasets))
 Threads.@threads for n in sort(dataset_keys)
     output_dir = joinpath(output_base_dir, "$(n)blocks")
@@ -389,14 +389,14 @@ Threads.@threads for n in sort(dataset_keys)
         sample_name = "sample_$(lpad(i, 5, "0"))"
         base_path = joinpath(output_dir, sample_name)
 
-        # 1. 保存 MAT
+        # 1. Save MAT file
         matopen("$(base_path).mat", "w") do file
             write(file, "F_pad", F_pad)
             write(file, "edge_index", edge_index)
             write(file, "edge_attr", edge_attr)
         end
 
-        # 2. 提取 Blocks
+        # 2. Extract block metadata
         blocks_info = []
         for block in chain.blocks
             push!(blocks_info, Dict(
@@ -407,7 +407,7 @@ Threads.@threads for n in sort(dataset_keys)
             ))
         end
 
-        # 3. 构建 YAML 字典
+        # 3. Build YAML dictionary
         config_dict = Dict(
             "system" => Dict(
                 "χN_star" => χN_star,
@@ -422,16 +422,16 @@ Threads.@threads for n in sort(dataset_keys)
             )
         )
 
-        # 4. 保存 YAML
+        # 4. Save YAML file
         YAML.write_file("$(base_path).yml", config_dict)
     end
     
-    println("  ✓ $n 嵌段: $total_to_save 个样本已保存至 $output_dir/")
+    println("  [OK] $n blocks: $total_to_save samples saved to $output_dir/")
 end
 
-println("\n✅ 所有样本已按嵌段数量分组保存!")
-println("文件夹结构:")
+println("\nAll samples saved by block count.")
+println("Output directory structure:")
 for n in sort(dataset_keys)
-    println("  - $(n)blocks/ → $(length(datasets[n])) 个样本")
+    println("  - $(n)blocks/ -> $(length(datasets[n])) samples")
 
 end
