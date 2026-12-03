@@ -147,13 +147,13 @@ for i in 1:n
             check=false
         )
     elseif topo_code == 8  # M1
-        # 缁撴瀯:
+        # Structure:
         #   A1 = (FreeEnd, eb0)
         #   B1 = (eb0, eb1)
         #   B2 = (eb0, eb2)
         #   B3 = (eb0, eb3)
         #   A2 = (eb2, FreeEnd)
-        # 蟿B1=0.05, 蟿B2=0.25, 蟿B3=0.70
+        # tau_B1=0.05, tau_B2=0.25, tau_B3=0.70
         fa  = fA / 2.0
         fb1 = 0.05 * (1.0 - fA)
         fb2 = 0.25 * (1.0 - fA)
@@ -170,13 +170,13 @@ for i in 1:n
             check=false
         )
     elseif topo_code == 9  # M2
-        # 缁撴瀯:
+        # Structure:
         #   A1 = (FreeEnd, eb0)
         #   B1 = (eb0, eb1)
         #   B2 = (eb0, eb2)
         #   A2 = (eb2, FreeEnd)
-        #   (娌℃湁B3)
-        # 蟿B2=0.26, 蟿B1=1-蟿B2=0.74
+        #   (no B3)
+        # tau_B2=0.26, tau_B1=1-tau_B2=0.74
         fa  = fA / 2.0
         fb1 = 0.74 * (1.0 - fA)
         fb2 = 0.26 * (1.0 - fA)

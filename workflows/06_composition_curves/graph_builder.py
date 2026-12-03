@@ -305,8 +305,8 @@ def build_m2_graph(fA: float, N_max: int = 32) -> Data:
     4 blocks = 8 directed edges
     """
     fa = fA / 2.0
-    fb1 = 0.74 * (1.0 - fA)  # 蟿B1 = 1 - 蟿B2 = 0.74
-    fb2 = 0.26 * (1.0 - fA)  # 蟿B2 = 0.26
+    fb1 = 0.74 * (1.0 - fA)  # tau_B1 = 1 - tau_B2 = 0.74
+    fb2 = 0.26 * (1.0 - fA)  # tau_B2 = 0.26
 
     x = torch.zeros(N_max, 3, dtype=torch.float)
     # Node degrees: [1, 3, 1, 2, 1]

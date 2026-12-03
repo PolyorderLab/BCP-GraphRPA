@@ -9,31 +9,31 @@ from torch_geometric.loader import DataLoader
 
 def get_splits(dataset, data_dir, random_state=42, train_ratio=0.8, n_train=8000, n_val=2000):
     """
-    获取或保存固定的数据集切分。
+    Load or create a fixed train/validation index split.
 
     Args:
-        dataset: 数据集
-        data_dir: 数据目录（用于定位划分文件）
-        random_state: 随机种子
-        train_ratio: 训练集比例（默认 0.8，仅用于兼容）
-        n_train: 训练集大小（默认 8000，即 10k 的 80%）
-        n_val: 验证集大小（默认 2000，即 10k 的 20%）
+        dataset: Full dataset object.
+        data_dir: Data directory (used to locate the shared split file).
+        random_state: Random seed for splitting.
+        train_ratio: Training split ratio (default 0.8, kept for compatibility).
+        n_train: Training set size (default 8000, i.e., 80% of 10k).
+        n_val: Validation set size (default 2000, i.e., 20% of 10k).
     """
     split_info_path = os.path.join(os.path.dirname(data_dir), "fixed_dataset_splits_shared.pt")
 
     if os.path.exists(split_info_path):
-        print(f"📥 加载统一的数据集划分文件: {split_info_path}")
+        print(f"Loading shared dataset split file: {split_info_path}")
         splits = torch.load(split_info_path, weights_only=False)
         train_idx, val_idx = splits['train'], splits['val']
     else:
-        print(f"🔨 生成并保存固定的索引切分: {split_info_path}")
-        print(f"   划分规则: 训练集 {n_train} + 验证集 {n_val} = 10k")
+        print(f"Creating and saving fixed index split: {split_info_path}")
+        print(f"   Split rule: train {n_train} + val {n_val} = 10k")
         indices = np.arange(len(dataset))
         train_idx, val_idx = train_test_split(indices, test_size=n_val, random_state=random_state)
-        assert len(train_idx) == n_train, f"训练集大小应为 {n_train}，实际为 {len(train_idx)}"
-        assert len(val_idx) == n_val, f"验证集大小应为 {n_val}，实际为 {len(val_idx)}"
+        assert len(train_idx) == n_train, f"Expected train size {n_train}, got {len(train_idx)}"
+        assert len(val_idx) == n_val, f"Expected val size {n_val}, got {len(val_idx)}"
         torch.save({'train': train_idx, 'val': val_idx}, split_info_path)
-        print(f"   已保存固定划分: train={len(train_idx)}, val={len(val_idx)}")
+        print(f"   Saved fixed split: train={len(train_idx)}, val={len(val_idx)}")
     
     return Subset(dataset, train_idx), Subset(dataset, val_idx), None
 

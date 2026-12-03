@@ -19,19 +19,20 @@ def period_label_to_dimensionless_wavevector(period_over_rg):
 
 def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
     """
-    扫描目录下的所有 .mat 和 .yml 文件，解析并直接构建 PyG Data 列表。
+    Scan all .mat and .yml files under data_dir and build a list of PyG Data objects.
     
     Args:
-        data_dir: 数据目录
-        task_type: 任务类型。'k' 保留历史标签 L*/Rg；
-            'k_wavevector' 转换为论文所需的无量纲临界波数 k*Rg = 2π/(L*/Rg)。
-        scaler: 目标值缩放器
+        data_dir: Directory containing paired .mat and .yml files.
+        task_type: Target type. 'k' preserves the legacy period label L*/Rg;
+            'k_wavevector' converts to the dimensionless critical wavevector
+            k*Rg = 2*pi / (L*/Rg) used in the manuscript.
+        scaler: Optional target scaler.
     """
-    print(f"🔍 正在扫描数据目录: {data_dir} for task: {task_type}")
+    print(f"Scanning data directory: {data_dir} for task: {task_type}")
     
     mat_files = sorted(glob.glob(os.path.join(data_dir, "*.mat")))
     if not mat_files:
-        print("❌ 未在该目录下找到任何 .mat 文件！")
+        print("No .mat files found in the specified directory.")
         return []
 
     data_list = []
@@ -46,7 +47,7 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
             continue
             
         try:
-            # ================= 1. 读取 MAT 文件 =================
+            # ================= 1. Load MAT file =================
             try:
                 mat_data = sio.loadmat(mat_path)
                 Fp = np.array(mat_data['F_pad'], dtype=np.float32)
@@ -58,7 +59,7 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
                     edge_idx = np.array(f['edge_index'], dtype=np.int64).T
                     edge_attr = np.array(f['edge_attr'], dtype=np.float32).T
 
-            # ================= 2. 读取 YML 文件 =================
+            # ================= 2. Load YAML file =================
             with open(yml_path, 'r', encoding='utf-8') as f:
                 config = yaml.safe_load(f)
             
@@ -68,7 +69,7 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
             topo_str = system_cfg['topology']
             n_b = len(system_cfg['components'][0]['blocks'])
             
-            # ================= 3. 构建 PyTorch Tensors =================
+            # ================= 3. Build PyTorch tensors =================
             x_tensor = torch.tensor(Fp[:, :3], dtype=torch.float)
             edge_index = torch.tensor(edge_idx - 1, dtype=torch.long)
             if edge_index.dim() == 2 and edge_index.shape[0] != 2:
@@ -76,7 +77,7 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
             edge_attr_tensor = torch.tensor(edge_attr, dtype=torch.float)
             topo_label = TOPO_MAP.get(topo_str, -1)
             
-            # ================= 4. 构建 Data 对象 =================
+            # ================= 4. Build PyG Data object =================
             data = Data(
                 x=x_tensor,
                 edge_index=edge_index,
@@ -103,12 +104,12 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
             kstar_raw_list.append(k_star)
             
         except Exception as e:
-            print(f"⚠️ 解析样本 {os.path.basename(base_path)} 时出错: {e}")
+            print(f"Warning: failed to parse sample {os.path.basename(base_path)}: {e}")
             continue
             
-    print(f"✅ 成功加载了 {len(data_list)} 个样本！")
+    print(f"Loaded {len(data_list)} samples successfully.")
     
-    # ================= 5. 目标值预处理 =================
+    # ================= 5. Target preprocessing =================
     chiN_raw_arr = np.array(chiN_raw_list).reshape(-1, 1)
     kstar_raw_arr = np.array(kstar_raw_list).reshape(-1, 1)
     if task_type == 'k_wavevector':

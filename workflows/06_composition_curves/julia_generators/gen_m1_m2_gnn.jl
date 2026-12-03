@@ -8,7 +8,7 @@ using LinearAlgebra
 using Graphs
 
 # =================================================================
-# 手动计算 GNN 特征（绕过 BlockCopolymerGraph，避免 SimpleGraph 合并边）
+# Manually build GNN features (bypassing BlockCopolymerGraph so SimpleGraph does not merge edges)
 # =================================================================
 function polymer_to_gnn_manual(blocks; N_max::Int=32, D_feat::Int=3)
     # Step 1: build node list from blocks
@@ -100,10 +100,10 @@ function polymer_to_gnn(chain; N_max::Int=32, D_feat::Int=3)
 end
 
 # =================================================================
-# 手动用 Polymer.jl API 构建 M1 和 M2
+# Construct M1 and M2 architectures using the Polymer.jl API
 # =================================================================
 function build_m1(fA)
-    # M1: 中心点eb0连接所有臂，eb2是分叉点
+    # M1: central junction eb0 connects all B arms and A1; eb2 connects B2 and A2
     #   A1 = (FreeEnd, eb0)
     #   B1 = (eb0, eb1)
     #   B2 = (eb0, eb2)
@@ -120,10 +120,10 @@ function build_m1(fA)
     sA = KuhnSegment(:A)
     sB = KuhnSegment(:B)
 
-    eb0 = BranchPoint(:eb0)  # 中心点
-    eb1 = BranchPoint(:eb1)  # B1终点
-    eb2 = BranchPoint(:eb2)  # B2终点 / A2起点
-    eb3 = BranchPoint(:eb3)  # B3终点
+    eb0 = BranchPoint(:eb0)  # Central junction
+    eb1 = BranchPoint(:eb1)  # B1 endpoint
+    eb2 = BranchPoint(:eb2)  # B2 endpoint / A2 junction
+    eb3 = BranchPoint(:eb3)  # B3 endpoint
 
     # A1: FreeEnd <-> eb0
     A1 = PolymerBlock(:A1, sA, fa,  FreeEnd(:A1), eb0)
@@ -140,25 +140,25 @@ function build_m1(fA)
 end
 
 function build_m2(fA)
-    # M2: 中心点eb0连接所有臂，eb2是分叉点
+    # M2: central junction eb0 connects A1, B1, and B2; eb2 connects B2 and A2
     #   A1 = (FreeEnd, eb0)
     #   B1 = (eb0, eb1)
     #   B2 = (eb0, eb2)
     #   A2 = (eb2, FreeEnd)
-    #   (没有B3)
+    #   (no B3)
     #
-    # τB2=0.26, τB1=1-τB2=0.74
+    # tau_B2=0.26, tau_B1=1-tau_B2=0.74
 
-    fB1 = 0.74 * (1.0 - fA)  # τB1 = 0.74
+    fB1 = 0.74 * (1.0 - fA)  # tau_B1 = 0.74
     fB2 = 0.26 * (1.0 - fA)
     fa  = fA / 2.0
 
     sA = KuhnSegment(:A)
     sB = KuhnSegment(:B)
 
-    eb0 = BranchPoint(:eb0)  # 中心点
-    eb1 = BranchPoint(:eb1)  # B1终点
-    eb2 = BranchPoint(:eb2)  # B2终点 / A2起点
+    eb0 = BranchPoint(:eb0)  # Central junction
+    eb1 = BranchPoint(:eb1)  # B1 endpoint
+    eb2 = BranchPoint(:eb2)  # B2 endpoint / A2 junction
 
     # A1: FreeEnd <-> eb0
     A1 = PolymerBlock(:A1, sA, fa,  FreeEnd(:A1), eb0)
@@ -173,7 +173,7 @@ function build_m2(fA)
 end
 
 # =================================================================
-# 输出 GNN 特征到 JSON（供 Python 读取）
+# Export GNN graph features to JSON for Python consumption
 # =================================================================
 using JSON
 
@@ -220,7 +220,7 @@ end
 println("\nSaved GNN features to: $json_path")
 
 # =================================================================
-# 可视化验证（和 visua.jl 完全一样的流程）
+# Visual verification of constructed architectures
 # =================================================================
 using PolymerArchitectureMakie: visualize, BlockCopolymerGraph
 using CairoMakie
@@ -231,7 +231,7 @@ vis_dir = joinpath(REPO_ROOT, "results", "source_data", "composition_curves", "p
 mkpath(vis_dir)
 
 function build_m1_vis(fA)
-    # 可视化用的M1，A1和A2更长
+    # Visualization variant of M1 with elongated A1 and A2 blocks
     fB1 = 0.05 * (1.0 - fA)
     fB2 = 0.25 * (1.0 - fA)
     fB3 = 0.70 * (1.0 - fA)
@@ -245,7 +245,7 @@ function build_m1_vis(fA)
     eb2 = BranchPoint(:eb2)
     eb3 = BranchPoint(:eb3)
 
-    # A1和A2更长（用于可视化）
+    # Elongate A1 and A2 for clearer layout
     A1 = PolymerBlock(:A1, sA, fa * 2.5, FreeEnd(:A1), eb0)
     B1 = PolymerBlock(:B1, sB, fB1,      eb0,           eb1)
     B2 = PolymerBlock(:B2, sB, fB2,      eb0,           eb2)
@@ -256,7 +256,7 @@ function build_m1_vis(fA)
 end
 
 function build_m2_vis(fA)
-    # 可视化用的M2，A1和A2更长
+    # Visualization variant of M2 with elongated A1 and A2 blocks
     fB1 = 0.74 * (1.0 - fA)
     fB2 = 0.26 * (1.0 - fA)
     fa  = fA / 2.0
@@ -268,7 +268,7 @@ function build_m2_vis(fA)
     eb1 = BranchPoint(:eb1)
     eb2 = BranchPoint(:eb2)
 
-    # A1和A2更长（用于可视化）
+    # Elongate A1 and A2 for clearer layout
     A1 = PolymerBlock(:A1, sA, fa * 2.5, FreeEnd(:A1), eb0)
     B1 = PolymerBlock(:B1, sB, fB1,      eb0,           eb1)
     B2 = PolymerBlock(:B2, sB, fB2,      eb0,           eb2)
@@ -281,7 +281,7 @@ for topo in ["M1", "M2"]
     chain_vis = topo == "M1" ? build_m1_vis(0.15) : build_m2_vis(0.15)
     bcg = BlockCopolymerGraph(chain_vis)
 
-    # 创建自定义的edge_labels函数，只显示标签名不显示分数
+    # Custom edge label helper displaying block names without volume fractions
     function custom_edge_labels(bcg)
         labels = String[]
         for e in edges(bcg)
@@ -293,7 +293,7 @@ for topo in ["M1", "M2"]
 
     elabels = custom_edge_labels(bcg)
 
-    # 使用统一的尺寸画图
+    # Render figure with uniform canvas dimensions
     fig = visualize(chain_vis;
         node_size=12.0,
         elabels=elabels,
@@ -304,7 +304,7 @@ for topo in ["M1", "M2"]
     save(joinpath(vis_dir, "$(topo)_structure.png"), fig)
     println("Saved $(topo)_structure.png")
 
-    # 打印图的基本信息
+    # Print basic graph summary
     Nv = nv(bcg)
     Ne = ne(bcg)
     degs = degree(bcg)
