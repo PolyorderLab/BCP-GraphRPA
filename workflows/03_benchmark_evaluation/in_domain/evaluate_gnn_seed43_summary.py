@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inference-only evaluation of the five frozen GNN checkpoints on seed43."""
+"""Evaluate frozen five-layer GNN checkpoints and summarize in-domain test metrics."""
 
 from __future__ import annotations
 

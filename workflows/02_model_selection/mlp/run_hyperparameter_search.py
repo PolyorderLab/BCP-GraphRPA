@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the five-seed MLP OFAT search on the fixed 80k/20k development split."""
+"""Run the five-seed one-factor-at-a-time MLP hyperparameter search on the 80k/20k split."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ GRIDS = {
 
 
 def build_manifest() -> list[dict]:
+    """Generate one-factor-at-a-time hyperparameter task configurations across seeds."""
     tasks = []
     for dimension, values in GRIDS.items():
         for value in values:
@@ -45,6 +46,7 @@ def build_manifest() -> list[dict]:
 
 
 def prepare_split(path: Path) -> dict:
+    """Create or verify the deterministic 80k/20k train/validation split indices."""
     train_index, val_index = train_test_split(np.arange(100_000), test_size=0.2, random_state=42)
     if path.exists():
         saved = np.load(path)
@@ -56,6 +58,7 @@ def prepare_split(path: Path) -> dict:
 
 
 def write_status(path: Path, pending: deque, active: list[dict], completed: list[str], failed: list[dict]) -> None:
+    """Write current worker queue progress to a JSON status file."""
     path.write_text(json.dumps({
         "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "total": len(pending) + len(active) + len(completed) + len(failed),
         "pending": len(pending), "completed": len(completed), "failed": failed,
@@ -64,6 +67,7 @@ def write_status(path: Path, pending: deque, active: list[dict], completed: list
 
 
 def summarize(runs: Path, output: Path) -> None:
+    """Aggregate per-seed validation metrics and record optimal hyperparameters."""
     rows = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(runs.glob("*.json"))]
     groups: dict[tuple[str, str], list[dict]] = {}
     for row in rows:
@@ -95,6 +99,7 @@ def summarize(runs: Path, output: Path) -> None:
 
 
 def main() -> None:
+    """Execute the multi-GPU MLP hyperparameter search and summarize validation results."""
     here = Path(__file__).resolve().parent
     root = here.parents[2]
     mlp_data = root / "results/source_data/model_selection/mlp/hyperparameter_selection_80k"

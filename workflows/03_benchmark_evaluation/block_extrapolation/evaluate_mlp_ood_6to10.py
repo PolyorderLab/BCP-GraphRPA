@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Joint-selected frozen MLP extrapolation evaluation on 6--10-block architectures.
+"""Evaluate frozen descriptor-MLP checkpoints on 6- to 10-block architectures.
 
-This script only extracts the already-defined descriptors and runs inference.
-It neither trains nor fine-tunes a model, and OOD labels are used only after
-predictions have been made to compute the reported metrics.
+Extracts polymer topology descriptors and runs inference-only evaluation across
+five random seeds, computing overall and per-block-count error metrics.
 """
 
 from __future__ import annotations
@@ -26,8 +25,7 @@ OOD_DIR = ROOT / "data/datasets/6to10blocks_500_each"
 CHECKPOINT_DIR = ROOT / "checkpoints/mlp"
 LEGACY_CHECKPOINT_DIR = ROOT / "results/source_data/model_selection/mlp/joint_selected_configuration/checkpoints"
 OUT_DIR = ROOT / "results/source_data/block_extrapolation/mlp"
-# Reuse the fixed OOD descriptors created before inference; no OOD labels enter
-# the model or any selection step.
+# Reuse precomputed extrapolation descriptors without accessing target labels during inference.
 DESCRIPTOR_CSV = OUT_DIR / "ood_6to10_descriptor_matrix.csv"
 FEATURES = ["SLE", "r_deg", "CV_arm", "n_leaves", "M_AB", "IR", "D_f", "ISC", "CAF", "tau_mean", "f_A"]
 SEEDS = (202601, 202602, 202603, 202604, 202605)
@@ -68,7 +66,7 @@ def validate_ood(frame: pd.DataFrame) -> np.ndarray:
 
 
 def extract_ood_descriptors() -> pd.DataFrame:
-    """Extract sample YAMLs only; the directory also has generation_summary.yml."""
+    """Extract descriptors from sample YAML files, excluding summary metadata."""
     paths = sorted(OOD_DIR.glob("[6-9]blocks_sample_*.yml")) + sorted(OOD_DIR.glob("10blocks_sample_*.yml"))
     if len(paths) != 2500:
         raise RuntimeError(f"Expected 2,500 OOD sample YAML files, found {len(paths)}")

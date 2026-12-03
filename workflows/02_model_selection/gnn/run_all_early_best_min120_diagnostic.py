@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the minimum-120 diagnostic to every original run with best_epoch < 120."""
+"""Evaluate the 120-epoch minimum-training diagnostic across all early-stopped nested-scaling runs."""
 from __future__ import annotations
 
 import argparse

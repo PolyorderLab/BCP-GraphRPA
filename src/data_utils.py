@@ -1,3 +1,5 @@
+"""Load paired MAT and YAML copolymer records into PyTorch Geometric graph datasets."""
+
 import os
 import glob
 import yaml
@@ -10,7 +12,7 @@ from torch_geometric.data import Data
 from src.constants import TOPO_MAP
 
 def period_label_to_dimensionless_wavevector(period_over_rg):
-    """Convert the legacy RPA label L*/Rg to the wavevector k*Rg."""
+    """Convert RPA domain-spacing labels L*/Rg to dimensionless critical wavevectors k*Rg."""
     values = np.asarray(period_over_rg, dtype=float)
     if np.any(values <= 0):
         raise ValueError("RPA period labels must be positive before converting to k*Rg")
@@ -18,15 +20,16 @@ def period_label_to_dimensionless_wavevector(period_over_rg):
 
 
 def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
-    """
-    Scan all .mat and .yml files under data_dir and build a list of PyG Data objects.
-    
+    """Load paired MAT and YAML files into PyTorch Geometric graph objects.
+
     Args:
-        data_dir: Directory containing paired .mat and .yml files.
-        task_type: Target type. 'k' preserves the legacy period label L*/Rg;
-            'k_wavevector' converts to the dimensionless critical wavevector
-            k*Rg = 2*pi / (L*/Rg) used in the manuscript.
-        scaler: Optional target scaler.
+        data_dir: Directory containing paired ``.mat`` and ``.yml`` sample files.
+        task_type: Target specification; ``'k'`` retains the domain-spacing ratio
+            ``L*/Rg``, whereas ``'k_wavevector'`` converts to ``k*Rg = 2*pi / (L*/Rg)``.
+        scaler: Optional target feature scaler applied to log10-transformed labels.
+
+    Returns:
+        List of populated ``torch_geometric.data.Data`` instances.
     """
     print(f"Scanning data directory: {data_dir} for task: {task_type}")
     
@@ -47,7 +50,7 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
             continue
             
         try:
-            # ================= 1. Load MAT file =================
+            # Load graph matrices from MAT v5 or HDF5-backed MAT v7.3 files.
             try:
                 mat_data = sio.loadmat(mat_path)
                 Fp = np.array(mat_data['F_pad'], dtype=np.float32)
@@ -59,7 +62,7 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
                     edge_idx = np.array(f['edge_index'], dtype=np.int64).T
                     edge_attr = np.array(f['edge_attr'], dtype=np.float32).T
 
-            # ================= 2. Load YAML file =================
+            # Load thermodynamic targets and copolymer block metadata from YAML.
             with open(yml_path, 'r', encoding='utf-8') as f:
                 config = yaml.safe_load(f)
             
@@ -69,7 +72,7 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
             topo_str = system_cfg['topology']
             n_b = len(system_cfg['components'][0]['blocks'])
             
-            # ================= 3. Build PyTorch tensors =================
+            # Convert node features and 1-based Julia edge indices to PyTorch tensors.
             x_tensor = torch.tensor(Fp[:, :3], dtype=torch.float)
             edge_index = torch.tensor(edge_idx - 1, dtype=torch.long)
             if edge_index.dim() == 2 and edge_index.shape[0] != 2:
@@ -77,7 +80,7 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
             edge_attr_tensor = torch.tensor(edge_attr, dtype=torch.float)
             topo_label = TOPO_MAP.get(topo_str, -1)
             
-            # ================= 4. Build PyG Data object =================
+            # Assemble the PyTorch Geometric graph record.
             data = Data(
                 x=x_tensor,
                 edge_index=edge_index,
@@ -109,7 +112,7 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
             
     print(f"Loaded {len(data_list)} samples successfully.")
     
-    # ================= 5. Target preprocessing =================
+    # Log-transform and optionally scale regression targets.
     chiN_raw_arr = np.array(chiN_raw_list).reshape(-1, 1)
     kstar_raw_arr = np.array(kstar_raw_list).reshape(-1, 1)
     if task_type == 'k_wavevector':
@@ -127,7 +130,7 @@ def load_and_process_dataset(data_dir, task_type='chiN', scaler=None):
         elif task_type in ['k', 'k_wavevector']:
             data.y = torch.tensor(kstar_target[i], dtype=torch.float).view(1, 1)
         elif task_type == 'reconstruction':
-            # y is not used strictly as a single target here, but we can set it to k_star for consistency with old code
+            # Populate default target tensor alongside explicit reconstruction targets.
             data.y = torch.tensor(kstar_target[i], dtype=torch.float).view(1, 1)
             data.chiN_star = torch.tensor(chiN_target[i], dtype=torch.float).view(1, 1)
             data.k_star = torch.tensor(kstar_target[i], dtype=torch.float).view(1, 1)

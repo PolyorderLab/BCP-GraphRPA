@@ -1,3 +1,4 @@
+"""Schedule parallel GNN external-validation worker processes across GPU slots."""
 from __future__ import annotations
 
 import os

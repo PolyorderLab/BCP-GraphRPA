@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compose panels a--d from the package's topology and response figures."""
+"""Assemble the four-panel architecture and spinodal distribution overview figure."""
 
 from __future__ import annotations
 
@@ -18,12 +18,14 @@ from src.plotting.paper_style import configure_paper_style, save_dual  # noqa: E
 
 
 def halves(path: Path):
+    """Split a vertically stacked two-panel raster image into upper and lower arrays."""
     image = mpimg.imread(path)
     midpoint = image.shape[0] // 2
     return image[:midpoint], image[midpoint:]
 
 
 def main() -> None:
+    """Combine rendered topology and violin panels into a labeled four-panel figure."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--figures-dir", type=Path, default=FIGURES_DIR)
     args = parser.parse_args()

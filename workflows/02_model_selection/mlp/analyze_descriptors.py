@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Leakage-free descriptor screening for the polymer MLP feature set.
+"""Screen candidate polymer graph descriptors without test-set leakage.
 
-All fitting decisions (imputation, scaling, variance/correlation/VIF filtering,
-PCA, and feature selection) are fitted on the training YML files only.  The
-test set is transformed and reported only after those choices are fixed.
+Fit imputation, scaling, variance/correlation/VIF filtering, principal component
+analysis, and feature selection strictly on the training split before
+transforming the held-out test split.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from polymer_descriptors import DESCRIPTOR_NAMES, compute_descriptors
 
 
 def _record_from_yml(path_string: str) -> dict:
+    """Extract polymer graph descriptors and target values from a YAML record."""
     path = Path(path_string)
     with path.open(encoding="utf-8") as handle:
         system = yaml.safe_load(handle)["system"]
@@ -49,6 +50,7 @@ def _record_from_yml(path_string: str) -> dict:
 
 
 def extract_split(input_dir: Path, split_name: str, workers: int, limit: int | None) -> pd.DataFrame:
+    """Extract a descriptor DataFrame from a directory of polymer YAML files."""
     paths = sorted(input_dir.glob("*.yml"))
     if limit is not None:
         paths = paths[:limit]
@@ -66,6 +68,7 @@ def extract_split(input_dir: Path, split_name: str, workers: int, limit: int | N
 
 
 def target_correlations(matrix: pd.DataFrame, target: pd.Series) -> pd.DataFrame:
+    """Compute Pearson and Spearman correlations between descriptors and target."""
     rows = []
     for name in matrix.columns:
         x = matrix[name].to_numpy(dtype=float)
@@ -84,7 +87,7 @@ def target_correlations(matrix: pd.DataFrame, target: pd.Series) -> pd.DataFrame
 
 
 def greedy_correlation_filter(matrix: pd.DataFrame, relevance: pd.Series, threshold: float):
-    """Keep the target-more-relevant feature from each highly correlated pair."""
+    """Retain the more target-relevant descriptor from each correlated pair."""
     corr = matrix.corr(method="spearman").abs().fillna(0.0)
     ordered = sorted(matrix.columns, key=lambda name: (-float(relevance[name]), name))
     kept, removed_rows = [], []
@@ -104,7 +107,7 @@ def greedy_correlation_filter(matrix: pd.DataFrame, relevance: pd.Series, thresh
 
 
 def calculate_vif(matrix: pd.DataFrame) -> pd.Series:
-    """VIF from R² of each descriptor regressed on all other descriptors."""
+    """Compute variance inflation factors via ridge regression across descriptors."""
     values = matrix.to_numpy(dtype=float)
     result = {}
     for index, name in enumerate(matrix.columns):
@@ -118,6 +121,7 @@ def calculate_vif(matrix: pd.DataFrame) -> pd.Series:
 
 
 def iterative_vif_filter(matrix: pd.DataFrame, relevance: pd.Series, threshold: float):
+    """Iteratively prune descriptors exceeding the variance inflation threshold."""
     active = list(matrix.columns)
     log = []
     while len(active) > 1:
@@ -134,6 +138,7 @@ def iterative_vif_filter(matrix: pd.DataFrame, relevance: pd.Series, threshold: 
 
 
 def choose_mutual_information_k(matrix: pd.DataFrame, target: np.ndarray, random_state: int):
+    """Select the top-k mutual-information descriptors via cross-validated ridge RMSE."""
     max_k = matrix.shape[1]
     candidate_k = sorted({min(max_k, k) for k in (3, 5, 8, 10, 15, 20, 25, 30, max_k)})
     mi = pd.Series(
@@ -154,6 +159,7 @@ def choose_mutual_information_k(matrix: pd.DataFrame, target: np.ndarray, random
 
 
 def run_analysis(train: pd.DataFrame, test: pd.DataFrame, output_dir: Path, args):
+    """Execute the training-only descriptor screening pipeline and export summaries."""
     output_dir.mkdir(parents=True, exist_ok=True)
     train.to_csv(output_dir / "train_descriptor_matrix.csv", index=False)
     test.to_csv(output_dir / "test_descriptor_matrix.csv", index=False)
@@ -170,8 +176,7 @@ def run_analysis(train: pd.DataFrame, test: pd.DataFrame, output_dir: Path, args
     spearman = x_train.corr(method="spearman")
     pearson.to_csv(output_dir / "descriptor_pearson_correlation_train.csv")
     spearman.to_csv(output_dir / "descriptor_spearman_correlation_train.csv")
-    # Both are saved: raw chiN is the RPA-derived physical value, while log10
-    # chiN is the regression target used by the MLP baseline.
+    # Save correlations against both physical chiN* and the log10(chiN*) regression target.
     target_corr_raw = target_correlations(x_train, train["chiN_star"].to_numpy(dtype=float))
     target_corr_raw.to_csv(output_dir / "descriptor_chiN_star_correlation_train.csv", index=False)
     target_corr = target_correlations(x_train, y_train)
@@ -233,7 +238,7 @@ def run_analysis(train: pd.DataFrame, test: pd.DataFrame, output_dir: Path, args
         selected_frame["recommended_for_first_mlp"] = selected_frame["selected_by_mutual_information"]
     selected_frame.to_csv(output_dir / "feature_selection_summary_train.csv", index=False)
 
-    # Held-out evaluation of the training-only selected linear baseline.
+    # Evaluate the ridge regression baseline using training-selected descriptors on the held-out set.
     recommended = selected_frame.loc[selected_frame["recommended_for_first_mlp"], "descriptor"].tolist()
     model = make_pipeline(StandardScaler(), Ridge(alpha=1.0)).fit(x_train[recommended], y_train)
     test_rmse = float(np.sqrt(np.mean((model.predict(x_test[recommended]) - y_test) ** 2)))
@@ -254,6 +259,7 @@ def run_analysis(train: pd.DataFrame, test: pd.DataFrame, output_dir: Path, args
 
 
 def main():
+    """Parse command-line arguments and run descriptor screening."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--train-dir", type=Path)
     parser.add_argument("--test-dir", type=Path)

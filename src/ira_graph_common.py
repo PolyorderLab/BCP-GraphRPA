@@ -1,3 +1,5 @@
+"""Provide graph-topology transformation wrappers and GINE encoders for structural ablations."""
+
 import os
 import sys
 from pathlib import Path
@@ -34,6 +36,7 @@ EPOCHS = 200
 
 
 def clone_graph_attrs(src, dst, skip_extra=None):
+    """Copy auxiliary graph attributes from source to destination Data object."""
     skip = {"x", "edge_index", "edge_attr"}
     if skip_extra:
         skip.update(skip_extra)
@@ -44,6 +47,7 @@ def clone_graph_attrs(src, dst, skip_extra=None):
 
 
 def unique_undirected_edges(data):
+    """Extract unique undirected edges with canonical endpoint ordering and column indices."""
     edge_index = data.edge_index.cpu()
     seen = {}
     for col in range(edge_index.size(1)):
@@ -58,6 +62,7 @@ def unique_undirected_edges(data):
 
 
 def canonical_bidirectional_chain(num_nodes):
+    """Construct a bidirectional linear chain edge index over the given node count."""
     edge_pairs = []
     for node_idx in range(max(0, num_nodes - 1)):
         edge_pairs.append((node_idx, node_idx + 1))
@@ -68,6 +73,7 @@ def canonical_bidirectional_chain(num_nodes):
 
 
 def resize_edge_attr(edge_attr, num_edges):
+    """Resize or tile an edge-attribute tensor to match a target edge count."""
     if edge_attr.size(0) == num_edges:
         return edge_attr.clone()
     if num_edges == 0:
@@ -79,6 +85,8 @@ def resize_edge_attr(edge_attr, num_edges):
 
 
 class VirtualNodeWrapper:
+    """Dataset wrapper that augments graphs with a global virtual node and feature ablations."""
+
     def __init__(self, dataset, node_mode, edge_mode="full", graph_mode="original", shuffle_seed=20260609):
         self.dataset = dataset
         self.node_mode = node_mode
@@ -154,6 +162,8 @@ class VirtualNodeWrapper:
 
 
 class DirectedGraphWrapper:
+    """Dataset wrapper that retains a single canonical direction per undirected edge."""
+
     def __init__(self, dataset, node_mode):
         self.dataset = dataset
         self.node_mode = node_mode
@@ -184,6 +194,8 @@ class DirectedGraphWrapper:
 
 
 class SelfLoopGraphWrapper:
+    """Dataset wrapper that appends zero-attribute self-loops to every graph node."""
+
     def __init__(self, dataset, node_mode):
         self.dataset = dataset
         self.node_mode = node_mode
@@ -208,6 +220,8 @@ class SelfLoopGraphWrapper:
 
 
 class BipartiteGraphWrapper:
+    """Dataset wrapper that expands block edges into explicit bipartite block-junction nodes."""
+
     def __init__(self, dataset, junction_mode, block_mode="full"):
         self.dataset = dataset
         self.junction_mode = junction_mode
@@ -269,6 +283,8 @@ class BipartiteGraphWrapper:
 
 
 class GINEEncoder(nn.Module):
+    """Encode molecular graphs with edge-conditioned GINE message-passing layers."""
+
     def __init__(self, in_feats, edge_dim, hidden_dim=256, num_layers=4):
         super().__init__()
         self.convs = nn.ModuleList()
@@ -298,6 +314,8 @@ class GINEEncoder(nn.Module):
 
 
 class BipartiteLearnableJunctionEncoder(nn.Module):
+    """Encode bipartite block-junction graphs with learnable junction embeddings."""
+
     def __init__(self, max_junctions, block_in_feats=3, edge_dim=2, hidden_dim=256, num_layers=4):
         super().__init__()
         self.junction_embedding = nn.Parameter(torch.randn(max_junctions, hidden_dim) * 0.01)
@@ -319,6 +337,8 @@ class BipartiteLearnableJunctionEncoder(nn.Module):
 
 
 class SingleTaskRegressor(nn.Module):
+    """Combine a graph encoder with an MLP regression head for scalar target prediction."""
+
     def __init__(self, encoder, hidden_dim=256, num_dec_layers=1):
         super().__init__()
         self.encoder = encoder
@@ -335,6 +355,7 @@ class SingleTaskRegressor(nn.Module):
 
 
 def extract_predictions(model, loader, device):
+    """Return original-scale predictions and targets from log10 model outputs."""
     model.eval()
     all_preds, all_trues = [], []
     with torch.no_grad():
@@ -351,6 +372,7 @@ def extract_predictions(model, loader, device):
 
 
 def load_splits():
+    """Load training, validation, and leakage-free test datasets for chiN regression."""
     full_train_dataset = load_and_process_dataset(TRAIN_DATA_DIR, task_type="chiN")
     test_dataset = load_and_process_dataset(TEST_DATA_DIR, task_type="chiN")
     train_idx, val_idx = train_test_split(
@@ -362,6 +384,7 @@ def load_splits():
 
 
 def train_and_evaluate(model, train_dataset, val_dataset, test_dataset, result_dir, title, report_note):
+    """Train a regression model, evaluate on the test set, and export summary artifacts."""
     os.makedirs(result_dir, exist_ok=True)
     train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=BATCH_SIZE)

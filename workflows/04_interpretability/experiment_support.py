@@ -1,4 +1,4 @@
-"""Frozen model, graph wrappers, data loading, and five-block RPA helpers."""
+"""Provide GNN architectures, graph wrappers, dataset loaders, and five-block RPA utilities."""
 from __future__ import annotations
 
 import glob

@@ -1,4 +1,5 @@
-"""Supplementary-figure typography and export settings."""
+"""Configure supplementary-figure typography, multi-panel layout scaling, and exports."""
+
 from pathlib import Path
 import logging
 import matplotlib as mpl
@@ -9,7 +10,7 @@ WIDTHS = {'in_domain_all_seed_parity': 120, 'in_domain_signed_relative_error': 1
 
 
 class _FontTimestampFilter(logging.Filter):
-    """Ignore known zero timestamps in Matplotlib's bundled Computer Modern fonts."""
+    """Suppress benign zero-timestamp warnings from bundled Matplotlib fonts."""
 
     def filter(self, record):
         return record.getMessage() not in {
@@ -21,6 +22,7 @@ class _FontTimestampFilter(logging.Filter):
 _font_timestamp_filter = _FontTimestampFilter()
 
 def configure_si_math():
+    """Configure Arial math typography and font-warning filters for supplementary figures."""
     font_logger = logging.getLogger('fontTools.ttLib.tables._h_e_a_d')
     if _font_timestamp_filter not in font_logger.filters:
         font_logger.addFilter(_font_timestamp_filter)
@@ -30,7 +32,7 @@ def configure_si_math():
                          'pdf.fonttype': 42, 'svg.fonttype': 'none'})
 
 def compact_training_style(fig):
-    """Scale the original 10.5-inch style to the native 75-mm notebook canvas."""
+    """Scale figure typography, line widths, and markers from 10.5 in to compact width."""
     from matplotlib.lines import Line2D
     from matplotlib.collections import Collection, PathCollection
     from matplotlib.patches import Patch
@@ -39,7 +41,7 @@ def compact_training_style(fig):
     from matplotlib.ticker import MaxNLocator
     scale = fig.get_figwidth() / 10.5
     axes = fig.findobj(Axes)
-    # Materialize tick artists before scaling, including inset ticks.
+    # Materialize major and minor tick artists prior to proportional scaling.
     for ax in axes:
         ax.yaxis.set_major_locator(MaxNLocator(nbins=5, min_n_ticks=4))
         for axis in (ax.xaxis, ax.yaxis):
@@ -69,24 +71,21 @@ def compact_training_style(fig):
                            handlelength=2.6, frameon=False)
 
 def style_trend_grid(fig, axes, row_labels, *, target, output_stem):
-    """One pair of axis titles for the six SI prediction/error grids.
+    """Format shared axis labels, row titles, and tick geometry for multi-seed figure grids.
 
-    Rows retain their identities and scales. Per-panel numerical summaries
-    belong in the tables; zero/mean/percentile guide lines remain as trends.
+    Preserves per-row axis scales while anchoring shared labels to rendered tick bounds.
     """
     import numpy as np
     axes = np.asarray(axes)
     stem = Path(output_stem).stem
     scale = WIDTHS[stem] / 25.4 / fig.get_figwidth()
-    # S11 uses the same final title size as the S19 panel subtitles.  Its
-    # centered PDF export enlarges text by about 1.5%, so 6.0646 pt here
-    # yields the measured 6.153 pt target in the manuscript artwork.
+    # Compensate for slight PDF scaling on the signed-relative-error transfer grid.
     title_pt = 6.0646 if stem == 'kstar_transfer_signed_relative_error' else 6
     tick_size, title_size, label_size = 5.5 / scale, title_pt / scale, 6.5 / scale
     if fig.legends:
         grid_top = .865
     elif stem == 'kstar_transfer_signed_relative_error':
-        # Leave enough top clearance for the enlarged seed headings.
+        # Reserve additional top margin to clear multi-seed column headings.
         grid_top = .920
     else:
         grid_top = .925
@@ -123,8 +122,7 @@ def style_trend_grid(fig, axes, row_labels, *, target, output_stem):
     for legend in fig.legends:
         for text in legend.get_texts():
             text.set_fontsize(title_size)
-    # Anchor shared titles to actual tick-label bounds, not distant canvas edges.
-    # Gaps are measured at the final SI insertion size (points).
+    # Anchor shared axis titles directly to rendered tick-label bounding boxes.
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
     gap = 2.0 / scale * fig.dpi / 72
@@ -143,6 +141,7 @@ def style_trend_grid(fig, axes, row_labels, *, target, output_stem):
     shared_y.set_x(inverse.transform((row_left - gap, 0))[0])
 
 def save_dual(fig, output_stem, *, tight=True):
+    """Normalize math superscripts and export PNG, SVG, and PDF figure files."""
     stem = Path(output_stem)
     if stem.stem in WIDTHS:
         for text in fig.findobj(Text):
@@ -152,9 +151,9 @@ def save_dual(fig, output_stem, *, tight=True):
                 **({'bbox_inches': 'tight', 'pad_inches': .03} if tight else {}))
     return result
 
-# Preserve the approved outer canvas; Arial glyph bounds may differ slightly.
+# Reference height-to-width aspect ratios for supplementary figure canvases.
 REFERENCE_ASPECT = {'in_domain_all_seed_parity': 0.5654166666666667, 'in_domain_signed_relative_error': 0.5633333333333334, 'gnn_training_histories': 0.4125, 'mlp_training_histories': 0.36041666666666666, 'final_transformer_training_histories': 0.36125, 'ood_all_seed_parity': 0.5933333333333334, 'abtab2_grid_robustness': 0.4429166666666667, 'kstar_transfer_n100_all_seed_parity': 1.0776829815895823, 'kstar_transfer_all_seed_parity': 1.0554089709762533, 'kstar_transfer_signed_relative_error': 0.935, 'gnn_hyperparameter_screening': 0.6729166666666667, 'gnn_representation_ablation': 0.36875, 'gnn_training_size': 0.8091666666666667, 'descriptor_screening_a': 0.9, 'descriptor_screening_b': 0.6791666666666667, 'descriptor_screening_c': 0.5733333333333334, 'descriptor_selection_signals': 0.88125, 'mlp_hyperparameter_screening': 0.6729166666666667, 'mlp_training_size': 0.8095833333333333, 'descriptor_ablation': 0.96, 'transformer_hyperparameter_screening': 0.73875, 'transformer_training_size': 0.8095833333333333}
 
-# Limited-label signed errors use the full-data error-grid layout.
+# Share grid width and aspect ratio with the full-data signed-error figure.
 WIDTHS['kstar_transfer_n100_signed_relative_error'] = WIDTHS['kstar_transfer_signed_relative_error']
 REFERENCE_ASPECT['kstar_transfer_n100_signed_relative_error'] = REFERENCE_ASPECT['kstar_transfer_signed_relative_error']

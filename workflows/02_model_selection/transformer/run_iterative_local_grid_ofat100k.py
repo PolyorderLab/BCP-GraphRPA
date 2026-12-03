@@ -1,17 +1,11 @@
 #!/usr/bin/env python3
-"""Finite, resume-safe L0--L4 local coordinate search around Transformer OFAT.
+"""Run the staged L0-L4 validation-only coordinate refinement for the Transformer.
 
-The search is validation-only.  It uses the verified 100k record cache, one
-frozen random_state=42 80k/20k split, and five declared seeds.  L0 reuses the
-already completed OFAT anchor (after an identity/hash audit); L1--L3 are
-sequential one-coordinate searches, and L4 is a frozen diagnostic audit of
-the remaining coordinates.  No final-test directory is opened by this file.
-
-Examples
---------
-python run_iterative_local_grid_ofat100k.py --phase prepare
-python run_iterative_local_grid_ofat100k.py --phase smoke
-python run_iterative_local_grid_ofat100k.py --phase all --wait-for-gnn
+Use the verified 100k record cache, the fixed 80k/20k train/validation split
+(seed 42), and five random seeds. Reuse the audited OFAT anchor at L0, refine
+one hyperparameter coordinate per stage across L1-L3, and perform a
+single-coordinate diagnostic audit around the frozen incumbent at L4 without
+accessing held-out test data.
 """
 
 from __future__ import annotations
@@ -92,10 +86,12 @@ L4_GRID = {
 
 
 def json_text(payload: object) -> str:
+    """Serialize an object to canonical sorted-key JSON text."""
     return json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
 
 
 def write_immutable(path: Path, payload: str | bytes) -> None:
+    """Write a file once and verify byte-identical content if it already exists."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() or path.is_symlink():
         if path.is_symlink():
@@ -112,10 +108,12 @@ def write_immutable(path: Path, payload: str | bytes) -> None:
 
 
 def write_json(path: Path, payload: object) -> None:
+    """Serialize and write an immutable JSON artifact."""
     write_immutable(path, json_text(payload))
 
 
 def sha256_file(path: Path) -> str:
+    """Compute the streaming SHA-256 hex digest of a file."""
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
@@ -124,10 +122,12 @@ def sha256_file(path: Path) -> str:
 
 
 def names_sha256(names: list[str]) -> str:
+    """Compute the SHA-256 hex digest of newline-joined sample names."""
     return hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()
 
 
 def load_cache() -> dict:
+    """Load and verify the 100k serialized polymer record cache."""
     if not CACHE.is_file():
         raise FileNotFoundError(f"Missing verified cache: {CACHE}")
     with CACHE.open("rb") as handle:
@@ -146,6 +146,7 @@ def load_cache() -> dict:
 
 
 def prepare_split(payload: dict) -> dict:
+    """Create or verify the deterministic 80k/20k train/validation index split."""
     records = payload["records"]
     all_indices = np.arange(len(records), dtype=np.int64)
     train_indices, validation_indices = train_test_split(
@@ -186,12 +187,14 @@ def prepare_split(payload: dict) -> dict:
 
 
 def float_slug(value: float) -> str:
+    """Format a floating-point hyperparameter value as a compact slug."""
     if value == 0:
         return "0"
     return f"{value:.0e}".replace("+", "").replace("-0", "-")
 
 
 def slug(value: object) -> str:
+    """Format a scalar or tuple hyperparameter value as a compact slug."""
     if isinstance(value, tuple):
         return f"d{value[0]}h{value[1]}"
     if isinstance(value, float):
@@ -200,12 +203,14 @@ def slug(value: object) -> str:
 
 
 def config_signature(config: dict) -> str:
+    """Compute the SHA-256 digest of canonical hyperparameter fields."""
     keys = tuple(ANCHOR.keys())
     canonical = {key: config[key] for key in keys}
     return hashlib.sha256(json.dumps(canonical, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def config_id(config: dict) -> str:
+    """Build a deterministic human-readable configuration identifier."""
     return (
         f"cfg_b{config['batch_size']}_lr{slug(config['lr'])}_"
         f"d{config['d_model']}h{config['num_heads']}_L{config['num_layers']}_"
@@ -216,6 +221,7 @@ def config_id(config: dict) -> str:
 
 
 def canonical_config(config: dict) -> dict:
+    """Attach deterministic identifiers and protocol metadata to a configuration."""
     result = {key: config[key] for key in ANCHOR}
     result["config_id"] = config_id(result)
     result["config_sha256"] = config_signature(result)
@@ -227,6 +233,7 @@ def canonical_config(config: dict) -> dict:
 
 
 def apply_coordinate(center: dict, family: str, value: object) -> dict:
+    """Return a configuration copy with one hyperparameter coordinate updated."""
     result = deepcopy(center)
     if family == "model_size":
         result["d_model"], result["num_heads"] = value
@@ -236,7 +243,7 @@ def apply_coordinate(center: dict, family: str, value: object) -> dict:
 
 
 def assert_coordinate_grid(center: dict, configs: list[dict], family: str) -> None:
-    """Fail before training if a stage changes any frozen coordinate."""
+    """Raise RuntimeError if any candidate modifies a non-target coordinate."""
     varied = {"d_model", "num_heads"} if family == "model_size" else {family}
     for config in configs:
         for key in ANCHOR:
@@ -249,6 +256,7 @@ def assert_coordinate_grid(center: dict, configs: list[dict], family: str) -> No
 
 
 def report_stage_plan(stage: str, incumbent: dict, configs: list[dict]) -> None:
+    """Print the stage incumbent and candidate configuration identifiers."""
     print(
         json.dumps(
             {
@@ -263,6 +271,7 @@ def report_stage_plan(stage: str, incumbent: dict, configs: list[dict]) -> None:
 
 
 def unique_configs(configs: list[dict]) -> list[dict]:
+    """Deduplicate configurations while preserving order."""
     output = []
     seen = set()
     for config in configs:
@@ -275,14 +284,17 @@ def unique_configs(configs: list[dict]) -> list[dict]:
 
 
 def config_path(config: dict) -> Path:
+    """Return the JSON artifact path for a canonical configuration."""
     return OUTPUT / "configs" / f"{config['config_id']}.json"
 
 
 def write_config(config: dict) -> None:
+    """Write a canonical configuration JSON artifact."""
     write_json(config_path(config), config)
 
 
 def ensure_layout() -> None:
+    """Create output subdirectories and write the log directory note."""
     for name in ("configs", "logs", "runs", "summary", "failures", "smoke"):
         (OUTPUT / name).mkdir(parents=True, exist_ok=True)
     write_immutable(
@@ -293,6 +305,7 @@ def ensure_layout() -> None:
 
 
 def audit_anchor(split: dict) -> dict:
+    """Verify integrity and split alignment of the five-seed OFAT anchor runs."""
     source_manifest_path = SOURCE_OFAT / "experiment_manifest.json"
     if not source_manifest_path.is_file():
         raise FileNotFoundError(source_manifest_path)
@@ -343,6 +356,7 @@ def audit_anchor(split: dict) -> dict:
 
 
 def prepare() -> dict:
+    """Initialize directory layout, verify cached inputs, and write protocol manifests."""
     ensure_layout()
     payload = load_cache()
     split = prepare_split(payload)
@@ -399,6 +413,7 @@ def prepare() -> dict:
 
 
 def ensure_anchor_reuse(anchor_audit: dict, anchor: dict) -> None:
+    """Link audited L0 anchor run directories and logs into the local stage layout."""
     for seed in SEEDS:
         source = Path(anchor_audit["runs"][str(seed)]["source_run"])
         target = OUTPUT / "runs" / anchor["config_id"] / f"seed{seed}"
@@ -419,10 +434,12 @@ def ensure_anchor_reuse(anchor_audit: dict, anchor: dict) -> None:
 
 
 def metric_path(config: dict, seed: int) -> Path:
+    """Return the metrics JSON path for a configuration and seed."""
     return OUTPUT / "runs" / config["config_id"] / f"seed{seed}" / "metrics.json"
 
 
 def run_valid(config: dict, seed: int) -> bool:
+    """Check whether a configuration and seed run completed with valid artifacts."""
     run_dir = metric_path(config, seed).parent
     required = ["metrics.json", "run_config.json", "data_manifest.json", "best_model.pth"]
     if any(not (run_dir / name).is_file() for name in required):
@@ -452,10 +469,12 @@ def run_valid(config: dict, seed: int) -> bool:
 
 
 def load_manifest() -> dict:
+    """Load the top-level experiment manifest JSON."""
     return json.loads((OUTPUT / "experiment_manifest.json").read_text(encoding="utf-8"))
 
 
 def command_for(config: dict, seed: int, run_dir: Path) -> list[str]:
+    """Construct the CLI command to launch a single validation-only training run."""
     split_path = load_manifest()["fixed_split"]["path"]
     command = [
         str(PYTHON), str(TRAINER),
@@ -478,6 +497,7 @@ def command_for(config: dict, seed: int, run_dir: Path) -> list[str]:
 
 
 def blocker_processes() -> list[tuple[int, str]]:
+    """List active GNN validation worker processes on the host."""
     proc_root = Path("/proc")
     if not proc_root.is_dir():
         return []
@@ -503,6 +523,7 @@ def blocker_processes() -> list[tuple[int, str]]:
 
 
 def wait_for_gnn(clear: bool, poll_seconds: int = 60) -> None:
+    """Wait for or fail on active GNN worker processes according to CLI flags."""
     blockers = blocker_processes()
     if blockers and not clear:
         pids = ",".join(str(pid) for pid, _ in blockers)
@@ -515,6 +536,7 @@ def wait_for_gnn(clear: bool, poll_seconds: int = 60) -> None:
 
 
 def cuda_available() -> bool:
+    """Check whether at least one CUDA device is available to PyTorch."""
     try:
         import torch
         return bool(torch.cuda.is_available() and torch.cuda.device_count() > 0)
@@ -523,6 +545,7 @@ def cuda_available() -> bool:
 
 
 def parse_gpus(raw: str) -> list[int]:
+    """Parse a comma-separated string of non-negative GPU indices."""
     values = [int(item.strip()) for item in raw.split(",") if item.strip()]
     if not values or any(value < 0 for value in values):
         raise ValueError(f"Invalid --gpus value: {raw}")
@@ -530,6 +553,7 @@ def parse_gpus(raw: str) -> list[int]:
 
 
 def run_tasks(configs: list[dict], args: argparse.Namespace) -> None:
+    """Execute pending seed runs across GPUs with retry handling."""
     if not cuda_available():
         raise RuntimeError("CUDA unavailable; formal validation runs refuse CPU fallback")
     wait_for_gnn(args.wait_for_gnn, args.wait_poll_seconds)
@@ -581,6 +605,7 @@ def run_tasks(configs: list[dict], args: argparse.Namespace) -> None:
 
 
 def read_metrics(config: dict, seed: int) -> dict:
+    """Load validated summary metrics for a completed configuration and seed."""
     if not run_valid(config, seed):
         raise RuntimeError(f"Invalid/incomplete run: {config['config_id']} seed={seed}")
     run_dir = metric_path(config, seed).parent
@@ -589,6 +614,7 @@ def read_metrics(config: dict, seed: int) -> dict:
 
 
 def write_rows(path: Path, rows: list[dict]) -> None:
+    """Write a non-empty list of dictionaries to a CSV file."""
     if not rows:
         raise RuntimeError(f"No rows to write: {path}")
     fields = list(rows[0].keys())
@@ -605,6 +631,7 @@ def prior_selection(stage: str) -> dict:
 
 
 def selection_for(stage: str, configs: list[dict], incumbent: dict | None) -> dict:
+    """Aggregate stage validation metrics, rank candidates, and record the stage winner."""
     per_run = []
     summaries = []
     for config in configs:
@@ -630,6 +657,7 @@ def selection_for(stage: str, configs: list[dict], incumbent: dict | None) -> di
 
 
 def run_l0() -> dict:
+    """Reuse audited OFAT anchor runs and record the L0 baseline selection."""
     manifest = load_manifest()
     anchor = manifest["anchor"]
     ensure_anchor_reuse(manifest["anchor_provenance"], anchor)
@@ -637,6 +665,7 @@ def run_l0() -> dict:
 
 
 def run_l1(args: argparse.Namespace) -> dict:
+    """Execute stage L1 coordinate search over encoder layer count."""
     incumbent = run_l0()["winner"]
     configs = unique_configs([apply_coordinate(incumbent, "num_layers", value) for value in L1_GRID["num_layers"]])
     assert_coordinate_grid(incumbent, configs, "num_layers")
@@ -646,6 +675,7 @@ def run_l1(args: argparse.Namespace) -> dict:
 
 
 def run_l2(args: argparse.Namespace) -> dict:
+    """Execute stage L2 coordinate search over dropout rate."""
     incumbent = prior_selection("L2")["winner"]
     configs = unique_configs([apply_coordinate(incumbent, "dropout", value) for value in L2_GRID["dropout"]])
     assert_coordinate_grid(incumbent, configs, "dropout")
@@ -655,6 +685,7 @@ def run_l2(args: argparse.Namespace) -> dict:
 
 
 def run_l3(args: argparse.Namespace) -> dict:
+    """Execute stage L3 coordinate search over weight decay."""
     incumbent = prior_selection("L3")["winner"]
     configs = unique_configs([apply_coordinate(incumbent, "weight_decay", value) for value in L3_GRID["weight_decay"]])
     assert_coordinate_grid(incumbent, configs, "weight_decay")
@@ -664,13 +695,10 @@ def run_l3(args: argparse.Namespace) -> dict:
 
 
 def run_l4(args: argparse.Namespace) -> dict:
+    """Execute stage L4 single-coordinate diagnostic audit around the L3 winner."""
     incumbent = prior_selection("L4")["winner"]
-    # Build each coordinate audit independently around the actual L3
-    # incumbent.  The incumbent is deliberately present in every family so
-    # that every family has a like-for-like reference.  The global task list
-    # is only a de-duplicated execution pool; using one family label per
-    # config here would silently overwrite the incumbent label as the loop
-    # advances through families and drop it from later audits.
+    # Construct each coordinate audit independently around the L3 incumbent so every
+    # family retains an identical reference while deduplicating the execution pool.
     family_configs: dict[str, list[dict]] = {}
     configs: list[dict] = []
     seen_config_ids: set[str] = set()
@@ -686,10 +714,8 @@ def run_l4(args: argparse.Namespace) -> dict:
             if candidate["config_id"] not in seen_config_ids:
                 configs.append(candidate)
                 seen_config_ids.add(candidate["config_id"])
-            # Keep the explicit incumbent label for the shared center.  This
-            # label is only for the pooled per-run table; family audits use
-            # ``family_configs`` above and therefore retain the center in
-            # every coordinate-specific group.
+            # Preserve the incumbent label in the pooled per-run table while retaining
+            # the shared center inside each coordinate-specific family audit.
             family_for_config.setdefault(candidate["config_id"], family)
     report_stage_plan("L4", incumbent, configs)
     run_tasks(configs, args)
@@ -728,6 +754,7 @@ def run_l4(args: argparse.Namespace) -> dict:
 
 
 def smoke(args: argparse.Namespace) -> None:
+    """Run a two-epoch CPU smoke test on 200 samples and verify output artifacts."""
     output = OUTPUT / "smoke" / "anchor_seed202601"
     log = OUTPUT / "logs" / "smoke.log"
     config = load_manifest()["anchor"]
@@ -746,6 +773,7 @@ def smoke(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    """Parse CLI arguments and execute the requested local coordinate search stage."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", choices=("prepare", "smoke", "l0", "l1", "l2", "l3", "l4", "all"), required=True)
     parser.add_argument("--gpus", default="0,1,2,3")

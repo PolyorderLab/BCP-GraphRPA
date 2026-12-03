@@ -1,3 +1,5 @@
+"""Construct PyTorch Geometric junction-block graphs for benchmark architectures."""
+
 import torch
 import numpy as np
 from torch_geometric.data import Data

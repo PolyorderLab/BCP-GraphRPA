@@ -1,6 +1,5 @@
-"""
-Nature-style parity plot utilities for regression models.
-"""
+"""Render linear and log-scale parity plots and compute regression summary metrics."""
+
 import numpy as np
 import matplotlib.pyplot as plt
 from sklearn.metrics import r2_score, mean_squared_error, mean_absolute_error
@@ -23,7 +22,7 @@ plt.rcParams['legend.frameon'] = False
 
 
 def compute_metrics(y_true, y_pred):
-    """Compute regression metrics."""
+    """Compute R2, RMSE, MAE, MaxAE, and percentage MAPE from original-scale arrays."""
     r2 = r2_score(y_true, y_pred)
     rmse = np.sqrt(mean_squared_error(y_true, y_pred))
     mae = mean_absolute_error(y_true, y_pred)
@@ -33,7 +32,7 @@ def compute_metrics(y_true, y_pred):
 
 
 def save_pub_fig(fig, filename, dpi=300):
-    """Save publication-quality figure as both SVG and PNG."""
+    """Save a Matplotlib figure in both SVG and PNG formats."""
     fig.savefig(f"{filename}.svg", bbox_inches="tight")
     fig.savefig(f"{filename}.png", dpi=dpi, bbox_inches="tight")
 
@@ -53,23 +52,22 @@ def plot_parity(
     fontsize=11,
     color=None,
 ):
-    """
-    Create a Nature-style parity plot.
+    """Render a linear-scale parity plot and export SVG and PNG files.
 
     Args:
-        y_true: Ground truth values
-        y_pred: Predicted values
-        save_path: Path to save figure (without extension)
-        title: Plot title
-        xlabel: X-axis label
-        ylabel: Y-axis label
-        lims: Tuple of (xmin, xmax) for axis limits, auto-computed if None
-        show_stats: Whether to show metrics text box
-        stats_metrics: Dict of metrics to display, computed if None
-        show_maxae: Whether to include MaxAE in stats
-        figsize: Figure size
-        fontsize: Font size for labels
-        color: Scatter plot color, defaults to PALETTE["blue_main"]
+        y_true: Ground-truth target values.
+        y_pred: Predicted target values.
+        save_path: Output path stem without file extension.
+        title: Optional axis title.
+        xlabel: Horizontal axis label.
+        ylabel: Vertical axis label.
+        lims: Optional ``(xmin, xmax)`` axis limits; auto-scaled when ``None``.
+        show_stats: Whether to render the summary metrics annotation box.
+        stats_metrics: Precomputed metrics dictionary; computed when ``None``.
+        show_maxae: Whether to include maximum absolute error in the annotation box.
+        figsize: Figure dimensions in inches.
+        fontsize: Axis title and label font size.
+        color: Scatter marker color; defaults to ``PALETTE["blue_main"]``.
     """
     if lims is None:
         lims = [0, max(y_true.max(), y_pred.max()) * 1.05]
@@ -149,9 +147,9 @@ def plot_parity_log(
     lims=None,
     color=None,
 ):
-    """
-    Create a log-scale parity plot (for data spanning multiple orders of magnitude).
-    If usetex=True, use LaTeX for text rendering.
+    """Render a log-log parity plot for targets spanning multiple orders of magnitude.
+
+    Enables LaTeX text rendering temporarily when ``usetex=True``.
     """
     if usetex:
         plt.rcParams['text.usetex'] = True

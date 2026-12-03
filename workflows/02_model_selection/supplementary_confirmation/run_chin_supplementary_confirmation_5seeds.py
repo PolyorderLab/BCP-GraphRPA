@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Orchestrate 5-seed supplementary chiN confirmation experiments."""
+"""Orchestrate five-seed supplementary GNN representation confirmation experiments."""
 
 from __future__ import annotations
 

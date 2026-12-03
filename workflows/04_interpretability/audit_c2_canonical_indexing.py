@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
-"""Audit whether a label-free canonical graph order can retain C2 checkpoints.
+"""Audit whether label-free canonical node indexing preserves frozen GNN inputs.
 
-The C2 parser stores every graph in 32 rows: connected physical nodes followed
-by zero padding.  This script uses only topology and directed edge attributes
-to choose a canonical ordering of physical nodes, then asks two necessary
-questions:
-
-1. Is the original active-node order already canonical (so frozen checkpoints
-   would receive their training layout)?
-2. Does the canonical representation recover exactly after a random permutation
-   of all 32 slots (physical nodes and padding alike)?
+Each polymer graph occupies 32 slots containing connected physical nodes followed
+by zero padding. Using only graph topology and directed edge attributes to define
+a canonical ordering of physical nodes, this script evaluates whether the stored
+active-node order is already canonical and whether canonicalization recovers the
+exact graph representation after permuting all 32 slots.
 """
 
 from __future__ import annotations
@@ -39,18 +35,16 @@ def active_nodes(data) -> list[int]:
 
 
 def canonical_dense(data) -> tuple[tuple[int, ...], np.ndarray]:
-    """Return label-free lexicographically minimal colored adjacency matrix.
+    """Compute the label-free lexicographically minimal colored adjacency matrix.
 
-    ``order`` is new-index -> old-index.  Tied orders yield the same dense
-    matrix; downstream canonicalization sorts edge columns as well, therefore
-    ties cannot leak the incoming node labels.
+    Returns the node index mapping and canonical dense tensor. Tied orderings
+    yield the identical dense matrix, and downstream edge sorting prevents tie
+    breaking from leaking incoming node labels.
     """
     nodes = active_nodes(data)
     n = len(nodes)
     old_to_local = {node: i for i, node in enumerate(nodes)}
-    # (present, f_A, A/B) keeps absent edges distinguishable from a zero-valued
-    # edge attribute and uses precisely the topology/edge information available
-    # to C2 after its zero-node-feature wrapper.
+    # Encode (edge_present, f_A, species) to distinguish absent edges from zero-valued attributes.
     dense = np.zeros((n, n, 3), dtype=np.float64)
     for col, (src, dst) in enumerate(data.edge_index.t().tolist()):
         i, j = old_to_local[int(src)], old_to_local[int(dst)]
@@ -66,7 +60,7 @@ def canonical_dense(data) -> tuple[tuple[int, ...], np.ndarray]:
 
 
 def canonical_representation(data) -> tuple[np.ndarray, np.ndarray]:
-    """Canonical C2-relevant 32-slot topology, with a deterministic edge order."""
+    """Construct the canonical 32-slot graph topology with deterministic edge ordering."""
     _order, dense = canonical_dense(data)
     n = dense.shape[0]
     edge_rows = []
@@ -149,7 +143,7 @@ def main() -> None:
         split = np.load(args.train_indices)
         key = "train_index" if "train_index" in split else "train_indices"
         indices = split[key]
-        # Deterministic evenly-spaced coverage of the exact 80k nested training set.
+        # Select an evenly spaced deterministic subset of the 80,000-sample training split.
         chosen = indices[np.linspace(0, len(indices) - 1, min(args.train_sample, len(indices)), dtype=int)]
         train = [train_all[int(i)] for i in chosen]
         train_result = audit("nested_80k_train_deterministic_sample", train, rng)

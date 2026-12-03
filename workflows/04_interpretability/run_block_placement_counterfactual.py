@@ -1,22 +1,15 @@
 #!/usr/bin/env python3
 """Reproduce the five-block block-placement counterfactual experiment.
 
-For each of 1,170 block-attribute assignments this script enumerates all 132
-generator-valid growth histories, averages the six layer embeddings, computes
-all 16,065 within-condition assignment pairs, and records every prediction.
+For each of 1,170 block-attribute assignments, enumerates all 132 valid
+sequential tree-growth histories, averages the six layerwise embeddings,
+computes all 16,065 within-condition assignment pairs, and records predictions.
 
-Two RPA distances are compared with each layer's embedding distance. They are
-kept separate because the separated-path correlations are O(1e-3) whereas k*
-is O(1); an unscaled Euclidean norm over the concatenated vector would be set
-almost entirely by |delta k*|.
-
-* ``delta_kstar``: |k*_i - k*_j|, the shift of the instability wavenumber.
-* ``delta_Ssep``: Euclidean distance between z-scored separated-path
-  correlations [S_AA, S_BB, S_AB]^separated(k*); each component is standardized
-  over all assignments, and components with zero variance are dropped.
-
-``--summarize-only`` recomputes these pair tables and summaries from an
-existing ``matched_path_history_mean_embeddings.csv`` without GNN inference.
+Compares layerwise embedding distances against two separate RPA distances so
+that O(1) wavenumber shifts do not dominate O(1e-3) separated-path correlations:
+- delta_kstar: absolute shift of the critical wavenumber |k*_i - k*_j|.
+- delta_Ssep: Euclidean distance between standardized separated-path
+  correlations [S_AA, S_BB, S_AB]^separated(k*).
 """
 from __future__ import annotations
 
@@ -54,7 +47,7 @@ N_LAYERS = 6
 
 
 def standardized_ssep(assignments: pd.DataFrame) -> np.ndarray:
-    """Z-score each separated-path correlation over all assignments."""
+    """Standardize separated-path RPA correlations across all block assignments."""
     values = assignments[list(S_COLUMNS)].to_numpy(dtype=float)
     scale = values.std(axis=0, ddof=1)
     keep = scale > 0
@@ -62,7 +55,7 @@ def standardized_ssep(assignments: pd.DataFrame) -> np.ndarray:
 
 
 def pair_table(assignments: pd.DataFrame, embeddings: list[np.ndarray]) -> pd.DataFrame:
-    """All within-condition assignment pairs with RPA and embedding distances."""
+    """Compute pairwise RPA and layerwise embedding distances within each condition."""
     ssep = standardized_ssep(assignments)
     kstar = assignments["q_star"].to_numpy(dtype=float)
     rows: list[dict] = []
@@ -85,8 +78,7 @@ def pair_table(assignments: pd.DataFrame, embeddings: list[np.ndarray]) -> pd.Da
 
 
 def _spearman(x: pd.Series, y: pd.Series) -> float:
-    # Layer 0 is the same positional table for every graph, so its distance
-    # is constant and the rank correlation is undefined.
+    # Return NaN when distances are constant, such as the invariant layer-0 positional table.
     if np.ptp(x.to_numpy()) == 0:
         return float("nan")
     return float(spearmanr(x, y).statistic)
@@ -107,7 +99,7 @@ def layer_summary(pairs: pd.DataFrame) -> list[dict]:
 
 
 def cell_metrics(pairs: pd.DataFrame, assignments: pd.DataFrame, layer: int = 5) -> pd.DataFrame:
-    """Per-(f_A, rho) Spearman correlations at one layer for both RPA distances."""
+    """Compute per-condition Spearman correlations between embedding and RPA distances."""
     cells = assignments.drop_duplicates("group").set_index("group")[["f_A", "rho"]]
     rows = []
     for group, subset in pairs.groupby("group", sort=True):
@@ -193,9 +185,7 @@ def infer_layers(model, graphs, device: torch.device, batch_size: int) -> list[n
             encoder = model.encoder
             counts = (data.ptr[1:] - data.ptr[:-1]).tolist()
             x = torch.cat([encoder.node_embedding[:count] for count in counts])
-            # The layer-0 value is the mean of the same positional table for
-            # every 33-node graph. Computing each mean directly avoids tiny
-            # CUDA scatter-order noise that would create a spurious L0 rank.
+            # Average each 33-node positional table directly to avoid CUDA scatter-order noise.
             output[0].append(
                 torch.stack([encoder.node_embedding[:count].mean(dim=0) for count in counts])
                 .cpu().numpy()

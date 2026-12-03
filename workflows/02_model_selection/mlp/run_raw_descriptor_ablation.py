@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validation-only ablation using the complete, non-deduplicated 35-feature set."""
+"""Run validation-only leave-one-out MLP ablations on the unpruned 35-descriptor set."""
 from __future__ import annotations
 import argparse, json, os, subprocess, sys, time
 from collections import deque
@@ -10,6 +10,7 @@ RAW_FEATURES = ("Nnodes", "Nedges", "density", "lambda_alg", "r_deg", "d_nb_avg"
 CFG = {"hidden_dim": 256, "depth": 3, "dropout": 0.0, "lr": 0.0005, "batch_size": 256, "weight_decay": 1e-5}
 
 def main():
+    """Schedule and monitor 35-descriptor leave-one-out ablation runs across GPUs."""
     here = Path(__file__).resolve().parent; project = here.parents[2]; ablation_root = project / "results/source_data/model_selection/mlp/ablation_validation_only"; data = ablation_root / "data"; out_root = ablation_root / "raw_descriptor_ablation"; out = out_root / "runs"; logs = out_root / "logs"; out.mkdir(parents=True, exist_ok=True); logs.mkdir(exist_ok=True); (out_root / "predictions").mkdir(exist_ok=True); (out_root / "checkpoints").mkdir(exist_ok=True)
     tasks=[]
     settings=[("full_35", RAW_FEATURES)] + [(f"without_{name}", tuple(x for x in RAW_FEATURES if x != name)) for name in RAW_FEATURES]

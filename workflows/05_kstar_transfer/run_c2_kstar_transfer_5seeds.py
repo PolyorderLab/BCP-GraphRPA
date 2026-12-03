@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Print or launch the 15 C2-to-k* transfer jobs.
+"""Schedule multi-seed GNN transfer-learning runs for k* prediction across GPUs.
 
-The scheduler assigns one job per visible GPU and starts a replacement as soon
-as a GPU becomes free.  Use ``--dry-run`` to print commands without launching.
+Assigns one training job per available GPU slot and launches queued runs as
+devices finish. Supports --dry-run to inspect commands without execution.
 """
 
 from __future__ import annotations

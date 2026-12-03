@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-"""Shared audited block-count-stratified nested subset construction."""
+"""Construct audited block-count-stratified nested training subsets."""
 from __future__ import annotations
 
 import csv

@@ -1,3 +1,6 @@
+#!/usr/bin/env python3
+"""Serialize block-copolymer topologies into PolymerType token sequences and train a Transformer regressor."""
+
 import hashlib
 import itertools
 import json
@@ -32,10 +35,12 @@ NUM_TOKEN = "<NUM>"
 
 
 def blocks_from_record(record):
+    """Return the list of copolymer block dictionaries from a parsed YAML record."""
     return record["system"]["components"][0]["blocks"]
 
 
 def node_degrees(blocks):
+    """Count incident blocks per endpoint identifier."""
     deg = Counter()
     for block in blocks:
         e1, e2 = block["ends"]
@@ -45,6 +50,7 @@ def node_degrees(blocks):
 
 
 def first_seen_endpoint_maps(blocks):
+    """Assign sequential free-end and branch-junction tokens in first-seen order."""
     degrees = node_degrees(blocks)
     free_map = {}
     branch_map = {}
@@ -58,10 +64,12 @@ def first_seen_endpoint_maps(blocks):
 
 
 def canonical_block_ids(blocks):
+    """Map block object identities to sequential block tokens."""
     return {id(block): f"B{i + 1}" for i, block in enumerate(blocks)}
 
 
 def legacy_topology_order(blocks):
+    """Order copolymer blocks via depth-first traversal using raw YAML identifiers."""
     by_node = defaultdict(list)
     for idx, block in enumerate(blocks):
         for endpoint in block["ends"]:
@@ -100,6 +108,7 @@ def legacy_topology_order(blocks):
 
 
 def legacy_ordered_blocks(record, variant, seed):
+    """Return blocks ordered according to the requested legacy ordering variant."""
     blocks = legacy_topology_order(list(blocks_from_record(record)))
     if variant in {"canonical", "topology"}:
         return blocks
@@ -114,22 +123,26 @@ def legacy_ordered_blocks(record, variant, seed):
 
 
 def endpoint_tokens(endpoint, degrees, free_map, branch_map):
+    """Return endpoint role and identifier tokens for a block end."""
     if degrees[endpoint] == 1:
         return ["FREE", free_map[endpoint]]
     return ["BRANCH", branch_map[endpoint]]
 
 
 def chain_label(blocks):
+    """Concatenate block segment species labels in sequence order."""
     return "".join(str(block["segment"]) for block in blocks)
 
 
 def float_token(value):
+    """Format a block volume fraction as a discrete string token."""
     return f"NUM_{float(value):.8g}"
 
 
 def legacy_polymer_type_sequence_from_record(
     record, variant="canonical", seed=0, numeric_mode="side_channel"
 ):
+    """Serialize a polymer record into tokens and numeric side channels using legacy ordering."""
     canonical_blocks = list(blocks_from_record(record))
     blocks = legacy_ordered_blocks(record, variant, seed)
     degrees = node_degrees(canonical_blocks)
@@ -166,12 +179,13 @@ def legacy_polymer_type_sequence_from_record(
 
 
 def _compressed_colors(signatures):
+    """Assign dense integer color classes to distinct node refinement signatures."""
     unique = {signature: i for i, signature in enumerate(sorted(set(signatures.values())))}
     return {node: unique[signature] for node, signature in signatures.items()}
 
 
 def _canonical_edge_code(record):
-    """Return an exact small-graph canonical code independent of all YML names/order."""
+    """Compute an exact label-invariant canonical edge code via color refinement."""
     raw_blocks = list(blocks_from_record(record))
     endpoints = sorted({endpoint for block in raw_blocks for endpoint in block["ends"]})
     incident = {endpoint: [] for endpoint in endpoints}
@@ -235,6 +249,7 @@ def _canonical_edge_code(record):
 
 
 def strict_canonical_blocks(record, representation="full_topology"):
+    """Convert a polymer record into canonically indexed blocks and endpoints."""
     code = _canonical_edge_code(record)
     blocks = [
         {
@@ -253,6 +268,7 @@ def strict_canonical_blocks(record, representation="full_topology"):
 
 
 def _strict_ordered_blocks(record, variant, seed, representation):
+    """Order canonically indexed blocks according to the requested ordering variant."""
     blocks = strict_canonical_blocks(record, representation)
     if variant in {"canonical", "topology"}:
         return blocks
@@ -274,6 +290,7 @@ def strict_polymer_type_sequence_from_record(
     numeric_mode="side_channel",
     representation="full_topology",
 ):
+    """Serialize a polymer record into label-invariant PolymerType tokens and numeric channels."""
     if representation not in {"species_fraction_only", "no_shared_junction", "full_topology"}:
         raise ValueError(f"Unknown representation: {representation}")
     canonical_blocks = strict_canonical_blocks(record, representation)
@@ -324,6 +341,7 @@ def polymer_type_sequence_from_record(
     representation="full_topology",
     canonicalization="strict",
 ):
+    """Dispatch PolymerType sequence serialization to strict or legacy canonicalization."""
     if canonicalization == "legacy":
         if representation != "full_topology":
             raise ValueError("Legacy canonicalization only supports full_topology representation")
@@ -336,6 +354,7 @@ def polymer_type_sequence_from_record(
 
 
 def sequence_to_text(tokens, numbers):
+    """Format token and numeric side-channel sequences into a human-readable string."""
     pieces = []
     for token, number in zip(tokens, numbers):
         if token == NUM_TOKEN:
@@ -346,6 +365,8 @@ def sequence_to_text(tokens, numbers):
 
 
 class PolymerTypeDataset(Dataset):
+    """PyTorch Dataset encoding polymer topologies as PolymerType token and numeric tensors."""
+
     def __init__(
         self,
         records,
@@ -358,6 +379,7 @@ class PolymerTypeDataset(Dataset):
         representation="full_topology",
         canonicalization="strict",
     ):
+        """Serialize records, build or apply the token vocabulary, and precompute tensors."""
         self.records = records
         self.order_variant = order_variant
         self.seed = seed
@@ -404,9 +426,11 @@ class PolymerTypeDataset(Dataset):
                 self.cached_lengths.append(length)
 
     def __len__(self):
+        """Return the number of polymer records."""
         return len(self.records)
 
     def sequence_for_idx(self, idx):
+        """Return precomputed or dynamically randomized token sequences for a sample index."""
         if not self.dynamic_randomized:
             return self.sequences[idx]
         seed = random.randint(0, 2**31 - 1)
@@ -420,12 +444,14 @@ class PolymerTypeDataset(Dataset):
         )
 
     def encode(self, tokens, numbers):
+        """Truncate and map token strings and numeric channels to PyTorch tensors."""
         tokens = tokens[: self.max_len]
         numbers = numbers[: self.max_len]
         ids = [self.vocab.get(token, self.vocab[UNK_TOKEN]) for token in tokens]
         return torch.tensor(ids, dtype=torch.long), torch.tensor(numbers, dtype=torch.float32)
 
     def __getitem__(self, idx):
+        """Return token IDs, numeric side channels, log10 target, and sample name."""
         if self.cached_ids is None:
             ids, numbers = self.encode(*self.sequence_for_idx(idx))
         else:
@@ -441,6 +467,7 @@ class PolymerTypeDataset(Dataset):
 
 
 def sinusoidal_position_encoding(max_len, d_model):
+    """Compute sinusoidal positional encoding vectors up to ``max_len``."""
     position = torch.arange(max_len, dtype=torch.float32).unsqueeze(1)
     div_term = torch.exp(torch.arange(0, d_model, 2, dtype=torch.float32) * (-torch.log(torch.tensor(10000.0)) / d_model))
     pe = torch.zeros(max_len, d_model, dtype=torch.float32)
@@ -450,6 +477,7 @@ def sinusoidal_position_encoding(max_len, d_model):
 
 
 def polymer_type_collate(batch):
+    """Pad variable-length PolymerType token and numeric sequences into a batch."""
     max_len = max(item["ids"].numel() for item in batch)
     ids = torch.zeros(len(batch), max_len, dtype=torch.long)
     numbers = torch.zeros(len(batch), max_len, 2, dtype=torch.float32)
@@ -470,6 +498,8 @@ def polymer_type_collate(batch):
 
 
 class PolymerTypeTransformerRegressor(nn.Module):
+    """Transformer encoder regressor over PolymerType tokens and numeric side channels."""
+
     def __init__(
         self,
         vocab_size,
@@ -483,6 +513,7 @@ class PolymerTypeTransformerRegressor(nn.Module):
         position_encoding="learnable",
         numeric_mode="side_channel",
     ):
+        """Initialize embeddings, positional encodings, Transformer layers, and regression head."""
         super().__init__()
         self.readout = readout
         self.position_encoding = position_encoding
@@ -527,6 +558,7 @@ class PolymerTypeTransformerRegressor(nn.Module):
             nn.init.trunc_normal_(self.pos, std=0.02)
 
     def readout_hidden(self, x, mask):
+        """Pool unmasked token representations into a fixed-width graph representation."""
         if self.readout == "cls":
             return x[:, 0]
         valid = (~mask).unsqueeze(-1).to(x.dtype)
@@ -541,6 +573,7 @@ class PolymerTypeTransformerRegressor(nn.Module):
         return (x * weights).sum(dim=1)
 
     def forward(self, ids, numbers, mask):
+        """Predict log10(chiN*) from padded token IDs, numeric side channels, and mask."""
         max_len = self.pos.size(1) if self.pos is not None else ids.size(1)
         if ids.size(1) > max_len:
             raise ValueError(f"Input length {ids.size(1)} exceeds max_len {max_len}")
@@ -553,13 +586,13 @@ class PolymerTypeTransformerRegressor(nn.Module):
         return self.head(self.readout_hidden(x, mask))
 
 
-
-
 def forward_batch(model, batch, device):
+    """Run a forward pass of the PolymerType Transformer on a collated batch."""
     return model(batch["ids"].to(device), batch["numbers"].to(device), batch["mask"].to(device))
 
 
 def git_provenance():
+    """Query Git HEAD commit, branch name, and working-tree status for provenance logging."""
     root = Path(__file__).resolve().parents[5]
     def git(*args):
         try:
@@ -584,6 +617,7 @@ def git_provenance():
 
 
 def save_reproducibility_artifacts(out_dir, args, train_records, test_records, train_loader, val_loader):
+    """Save dataset split manifests, Git provenance, and source code snapshots."""
     out_path = Path(out_dir)
     train_indices = list(train_loader.dataset.indices)
     val_indices = list(val_loader.dataset.indices)
@@ -615,6 +649,7 @@ def save_reproducibility_artifacts(out_dir, args, train_records, test_records, t
 
 
 def main():
+    """Parse CLI arguments, build PolymerType datasets, and train the Transformer regressor."""
     import argparse
 
     parser = argparse.ArgumentParser(description="PolymerType Transformer baseline.")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Corrected CLS/full-topology Transformer nested training-size runner."""
+"""Train and evaluate the selected Transformer across block-stratified nested training subsets."""
 from __future__ import annotations
 
 import argparse
@@ -38,7 +38,7 @@ def prepare(source, base) -> None:
     subsets, audit = build_stratified_nested_indices(pool, labels, [size * 1000 for size in SIZES_K])
     write_indices(OUTPUT / "nested_indices", subsets, audit, validation_indices=validation, train_key="train_indices")
     records = base.load_verified_records()
-    # The trainer expects the historical common-val filename convention.
+    # Write subset files under the common-validation filename convention expected by the Transformer trainer.
     for size_k in SIZES_K:
         src = OUTPUT / "nested_indices" / f"nested_train_{size_k}k.npz"
         dst = OUTPUT / "nested_indices" / f"nested_train_{size_k}k_common_val20k_seed42.npz"

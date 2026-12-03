@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the complete E2--E5 x D1--D3 depth grid under the current OFAT setup."""
+"""Run the full encoder-by-decoder depth grid under frozen one-factor-at-a-time hyperparameters."""
 
 from __future__ import annotations
 
@@ -127,7 +127,7 @@ def summarize(output: Path, hypers: list[dict]) -> list[dict]:
 
 
 def live_worker_records(output: Path) -> list[dict]:
-    """Discover all live workers for this output, including adopted workers."""
+    """Discover live validation workers targeting this output directory."""
     records = []
     output_text = str(output)
     for proc_dir in Path("/proc").iterdir():
@@ -159,7 +159,7 @@ def run_tasks_adopting(
     slots_per_gpu: int,
     retries: int,
 ) -> None:
-    """Fill around already-running workers without duplicating their run IDs."""
+    """Schedule pending runs across free GPU slots without duplicating active workers."""
     for cfg in tasks:
         write_config(output, cfg)
     by_id = {cfg["run_id"]: cfg for cfg in tasks}

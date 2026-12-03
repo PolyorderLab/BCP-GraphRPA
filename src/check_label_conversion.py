@@ -1,4 +1,4 @@
-"""Check the supplied conversion function without loading unavailable graph dependencies."""
+"""Verify wavevector label conversion via AST extraction without loading graph dependencies."""
 import ast
 import math
 from pathlib import Path

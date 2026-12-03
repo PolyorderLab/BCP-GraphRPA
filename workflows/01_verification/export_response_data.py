@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the b-panel validation response table from the original Seed-43 YAMLs."""
+"""Export held-out Seed-43 spinodal and wavevector response data from YAML files."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ OUTPUT = ROOT / "data/architecture_distributions/responses/validation_seed43_2k_
 
 
 def main() -> None:
+    """Read Seed-43 YAML records and write the 2,000-row validation response CSV."""
     rows = []
     for path in sorted(SOURCE.glob("*.yml")):
         with path.open(encoding="utf-8") as handle:

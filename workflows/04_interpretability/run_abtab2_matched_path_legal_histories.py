@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recompute ABTAB2 matched paths over all generator-valid node histories."""
+"""Evaluate five-block matched-path counterfactuals across all valid growth histories."""
 
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def main() -> None:
                     for order in histories
                 ]
                 layers = infer_layers(model, graphs, device, args.batch_size)
-                # Decoder is applied to the pooled final GINE layer; this preserves batching above.
+                # Apply the regression head directly to the pooled final GINE layer embeddings.
                 with torch.no_grad():
                     preds = (
                         model.decoder(torch.as_tensor(layers[5], device=device))

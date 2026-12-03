@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Train one MLP candidate using only the fixed 80k/20k development split.
+"""Train an MLP candidate on the fixed 80k/20k development split.
 
-No final-test argument exists by design.  The 20k validation fold selects both
-the checkpoint and the hyperparameter candidate; its original-scale MAPE is
-the only model-selection metric recorded by this worker.
+Selects checkpoints and hyperparameters strictly on the 20k validation fold
+without accessing held-out test data.
 """
 
 from __future__ import annotations
@@ -23,6 +22,8 @@ from torch import nn
 
 
 class MLP(nn.Module):
+    """Predict scalar targets using a feed-forward multilayer perceptron."""
+
     def __init__(self, input_dim: int, hidden_dim: int, depth: int, dropout: float):
         super().__init__()
         layers: list[nn.Module] = []
@@ -40,6 +41,7 @@ class MLP(nn.Module):
 
 
 def set_seed(seed: int) -> None:
+    """Seed Python, NumPy, and PyTorch random number generators."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -48,6 +50,7 @@ def set_seed(seed: int) -> None:
 
 
 def metrics(y_true_log: np.ndarray, y_pred_log: np.ndarray) -> dict[str, float]:
+    """Compute validation error metrics in both log10 space and original physical units."""
     y_true, y_pred = 10.0 ** y_true_log, 10.0 ** y_pred_log
     relative = np.abs(y_pred - y_true) / np.clip(np.abs(y_true), 1e-12, None) * 100.0
     return {
@@ -63,6 +66,7 @@ def metrics(y_true_log: np.ndarray, y_pred_log: np.ndarray) -> dict[str, float]:
 
 
 def main() -> None:
+    """Parse CLI arguments, train the MLP candidate, and export validation artifacts."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--train-csv", type=Path, required=True)
     parser.add_argument("--split-indices", type=Path, required=True)

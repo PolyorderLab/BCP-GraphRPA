@@ -1,3 +1,6 @@
+# Generate block-balanced 2- to 5-block copolymer architectures and RPA spinodal labels.
+# Exports padded PyTorch Geometric graph matrices (.mat) and block metadata (.yml).
+
 using Pkg; Pkg.activate(@__DIR__)
 using Roots
 using Optim
@@ -12,35 +15,33 @@ using MAT
 
 BLAS.set_num_threads(1)
 
-# ================= 1. Build a unique signature for chain deduplication =================
+# Build a canonical string signature for composition and topology deduplication.
 function get_chain_signature(chain::BlockCopolymer, topo_type::String)
     blocks = chain.blocks
     n = length(blocks)
     
-    # Extract segment type sequence (A=1, B=0)
+    # Encode monomer species sequence as binary indicators (A = 1, B = 0).
     seg_types = Int[]
     for b in blocks
         label = string(b.segment.label)
         push!(seg_types, occursin("A", label) ? 1 : 0)
     end
     
-    # Precision depends on block count:
-    # - 2 blocks: 6 decimal places (supports 30,000+ unique signatures)
-    # - 3-5 blocks: 4 decimal places
+    # Round block volume fractions to six decimals for diblocks and four decimals for 3-5 blocks.
     if n == 2
         f_vals = round.([b.f for b in blocks], digits=6)
     else
         f_vals = round.([b.f for b in blocks], digits=4)
     end
     
-    # Construct signature: topology type + block count + segment sequence + volume fractions
+    # Combine topology label, block count, species sequence, and rounded fractions.
     seg_str = join(seg_types, ",")
     f_str   = join(f_vals, ",")
     
     return "$(topo_type)_$(n)_$(seg_str)_$(f_str)"
 end
 
-# ================= 2. Bounded random volume-fraction partition helper =================
+# Partition a total volume fraction into bounded discrete increments.
 function rand_positive_numbers(rng::AbstractRNG, n::Int, total::Float64, minimum::Float64)
     total_int = round(Int, 1000 * total)
     min_int = round(Int, 1000 * minimum)
@@ -50,7 +51,7 @@ function rand_positive_numbers(rng::AbstractRNG, n::Int, total::Float64, minimum
         if min_int <= upper_bound
             number = rand(rng, min_int:upper_bound)
         else
-            number = min_int # Fallback clamp
+            number = min_int  # Clamp to minimum block fraction when upper bound is tight.
         end
         push!(numbers, number)
     end
@@ -58,8 +59,7 @@ function rand_positive_numbers(rng::AbstractRNG, n::Int, total::Float64, minimum
     return numbers[2:end] ./ 1000.0
 end
 
-# ================= Random tree-based architecture generation core =================
-# 1. Bounded continuous random partition of volume fractions
+# Sample continuous random block volume fractions above a minimum threshold.
 function get_random_f(rng::AbstractRNG, num_segments::Int, total_f::Float64, f_min::Float64)
     if num_segments == 0 return Float64[] end
     if num_segments == 1 return [total_f] end
@@ -72,24 +72,22 @@ function get_random_f(rng::AbstractRNG, num_segments::Int, total_f::Float64, f_m
     return gaps .* remaining .+ f_min
 end
 
-# 2. Acyclic random topology generator with alternating linear-junction coloring
+# Generate an acyclic copolymer tree with alternating species across linear junctions.
 function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minimum_f=0.03)
-    # [Step 1] Sample overall A-block volume fraction
-    # Use a wider range [0.001, 0.999] for diblocks; with 6-digit signature precision,
-    # this supports up to ~10^6 unique diblock compositions
+    # Sample overall A-block volume fraction across [0.001, 0.999] for diblocks and [0.05, 0.95] otherwise.
     if total_blocks == 2
-        fA = rand(rng) * 0.998 + 0.001  # Continuous uniform sampling on [0.001, 0.999]
+        fA = rand(rng) * 0.998 + 0.001
     else
-        fA = rand(rng) * 0.90 + 0.05  # Keep [0.05, 0.95] for 3-5 blocks
+        fA = rand(rng) * 0.90 + 0.05
     end
     
-    # [Step 2] Grow a strict tree graph (guaranteed acyclic)
+    # Grow a random acyclic tree with maximum junction functionality of four.
     edges = Tuple{Int, Int}[]
     degrees = Dict{Int, Int}(1 => 0)
     active_nodes = [1]
     
     for new_node in 2:(total_blocks + 1)
-        # Cap junction functionality at degree 4 to keep architectures physically realistic
+        # Cap junction functionality at degree four to maintain physically realistic branching.
         candidates = [n for n in active_nodes if degrees[n] < 4]
         if isempty(candidates)
             candidates = active_nodes
@@ -102,10 +100,9 @@ function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minim
         push!(active_nodes, new_node)
     end
     
-    # [Step 3] Edge coloring: forbid same-species blocks meeting at degree-2 linear junctions
+    # Identify pairs of blocks meeting at degree-2 linear junctions.
     edge_colors = Vector{Symbol}(undef, total_blocks)
     edge_adj = [Int[] for _ in 1:total_blocks]
-    # Find all pairs of edges sharing a degree-2 node (linearly connected blocks)
     for i in 1:total_blocks
         for j in i+1:total_blocks
             u1, v1 = edges[i]
@@ -118,31 +115,31 @@ function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minim
         end
     end
     
-    # Greedy coloring: linearly adjacent blocks must alternate species
+    # Assign block species greedily so linearly adjacent blocks always alternate.
     for i in 1:total_blocks
         forbidden = [edge_colors[j] for j in edge_adj[i] if isassigned(edge_colors, j)]
         choices = setdiff([:A, :B], forbidden)
-        # Fall back to random assignment only if all colors are forbidden; linear pairs always alternate
+        # Fall back to random species selection only if both choices are constrained.
         edge_colors[i] = isempty(choices) ? rand(rng, [:A, :B]) : rand(rng, choices)
     end
     
-    # Ensure the generated chain is a copolymer containing both A and B blocks
+    # Ensure both A and B monomer species appear at least once.
     if !(:A in edge_colors) edge_colors[rand(rng, 1:total_blocks)] = :A end
     if !(:B in edge_colors) edge_colors[rand(rng, 1:total_blocks)] = :B end
     
-    # [Step 4] Assign block volume fractions
+    # Partition A and B volume fractions across their respective blocks.
     num_A = count(==( :A ), edge_colors)
     num_B = total_blocks - num_A
     f_A_list = get_random_f(rng, num_A, fA, minimum_f)
     f_B_list = get_random_f(rng, num_B, 1.0 - fA, minimum_f)
     
-    # [Step 5] Assemble PolymerBlock instances
+    # Instantiate PolymerBlock objects with free-end and branch-point junctions.
     idx_A, idx_B = 1, 1
     blocks = PolymerBlock[]
     
     for i in 1:total_blocks
         u, v = edges[i]
-        # Classify each node as FreeEnd (degree 1) or BranchPoint (degree > 1)
+        # Assign FreeEnd to degree-1 terminals and BranchPoint to internal junctions.
         node_u = degrees[u] > 1 ? BranchPoint(Symbol("N$u")) : FreeEnd(Symbol("N$u"))
         node_v = degrees[v] > 1 ? BranchPoint(Symbol("N$v")) : FreeEnd(Symbol("N$v"))
         
@@ -165,7 +162,7 @@ function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minim
     return chain, topo_type, total_blocks
 end
 
-# ================= Extract padded GNN graph tensors from a chain =================
+# Convert a BlockCopolymer instance into zero-padded node and edge graph arrays.
 function polymer_to_gnn(chain; N_max::Int=20, D_feat::Int=2)
     blocks = chain.blocks
     N_blocks = length(blocks)
@@ -199,7 +196,7 @@ function polymer_to_gnn(chain; N_max::Int=20, D_feat::Int=2)
     for (idx, e) in enumerate(edges_obj)
         u, v = Graphs.src(e), Graphs.dst(e)
         
-        # Match the canonical sorted key format used by graph.edge2block
+        # Order endpoints canonically to match keys in graph.edge2block.
         edge_key = u < v ? (u, v) : (v, u)
 
         if haskey(graph.edge2block, edge_key)
@@ -222,10 +219,8 @@ function polymer_to_gnn(chain; N_max::Int=20, D_feat::Int=2)
     return F_pad, edge_index, edge_attr
 end
 
-# ================= Multi-threaded sampling and RPA evaluation by block count =================
+# Run multi-threaded architecture sampling and RPA evaluation per block count.
 function run_generation_by_blockcount(targets::Dict{Int, Int})
-    # targets: Dict{block_count => target_sample_count}
-    
     datasets = Dict{Int, Any}()
     seen_signatures = Dict{Int, Set{String}}()
     data_locks = Dict{Int, ReentrantLock}()
@@ -254,7 +249,7 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
             local_rng = MersenneTwister(generation_seed + Threads.threadid())
             
             while true
-                # Check whether all block-count groups have reached their target counts
+                # Terminate worker loop once every block-count stratum reaches its target quota.
                 all_done = true
                 for n in sort(target_keys)
                     c = lock(data_locks[n]) do
@@ -267,7 +262,7 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
                 end
                 all_done && break
                 
-                # Randomly choose a block-count group that still needs samples
+                # Select an unfinished block-count stratum at random.
                 candidates = [n for n in target_keys if lock(data_locks[n]) do
                     length(datasets[n]) < targets[n]
                 end]
@@ -277,7 +272,7 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
                 chain, topo_type, n_b = generate_random_architecture(local_rng, target_blocks; minimum_f=0.03)
                 n_max_val = 32
                 
-                # Deduplication check
+                # Reject architectures whose rounded signature was already evaluated.
                 sig = get_chain_signature(chain, topo_type)
                 is_new = lock(seen_lock) do
                     if sig in seen_signatures[target_blocks]
@@ -303,7 +298,7 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
                                     push!(datasets[target_blocks], (gnn_out..., Float32(χN_star), Float32(k_star), topo_type, chain))
                                     stats[target_blocks][topo_type] = get(stats[target_blocks], topo_type, 0) + 1
                                     
-                                    # Report overall progress
+                                    # Periodically print throughput and deduplication statistics.
                                     current_counts = [length(datasets[n]) for n in sort(target_keys)]
                                     total_current = sum(current_counts)
                                     
@@ -342,6 +337,7 @@ function run_generation_by_blockcount(targets::Dict{Int, Int})
     return datasets, stats
 end
 
+# Look up an optional CLI flag value or fall back to its default.
 function option(name, default)
     i = findfirst(==(name), ARGS)
     isnothing(i) && return default
@@ -355,7 +351,7 @@ output_base_dir = option("--output-dir", joinpath(@__DIR__, "..", "datasets", "r
 ispath(output_base_dir) && error("Output already exists: $output_base_dir")
 mkpath(output_base_dir)
 
-# Target sample count for each block-count group (2 to 5 blocks)
+# Configure target sample counts for 2- to 5-block strata.
 targets = Dict(n => count_per_block for n in 2:5)
 datasets, final_stats = run_generation_by_blockcount(targets)
 
@@ -374,7 +370,7 @@ println("\nSummary report saved to: $txt_path")
 
 println("\nSaving samples to per-block-count subdirectories...")
 
-# Create one subdirectory per block count and write .mat and .yml files
+# Write paired MAT graph arrays and YAML metadata into per-block subdirectories.
 dataset_keys = collect(keys(datasets))
 Threads.@threads for n in sort(dataset_keys)
     output_dir = joinpath(output_base_dir, "$(n)blocks")
@@ -389,14 +385,14 @@ Threads.@threads for n in sort(dataset_keys)
         sample_name = "sample_$(lpad(i, 5, "0"))"
         base_path = joinpath(output_dir, sample_name)
 
-        # 1. Save MAT file
+        # Write padded node and edge tensors to MAT format.
         matopen("$(base_path).mat", "w") do file
             write(file, "F_pad", F_pad)
             write(file, "edge_index", edge_index)
             write(file, "edge_attr", edge_attr)
         end
 
-        # 2. Extract block metadata
+        # Collect block labels, species, volume fractions, and endpoint identifiers.
         blocks_info = []
         for block in chain.blocks
             push!(blocks_info, Dict(
@@ -407,7 +403,7 @@ Threads.@threads for n in sort(dataset_keys)
             ))
         end
 
-        # 3. Build YAML dictionary
+        # Assemble the system metadata dictionary.
         config_dict = Dict(
             "system" => Dict(
                 "χN_star" => χN_star,
@@ -422,7 +418,7 @@ Threads.@threads for n in sort(dataset_keys)
             )
         )
 
-        # 4. Save YAML file
+        # Write system metadata to YAML.
         YAML.write_file("$(base_path).yml", config_dict)
     end
     

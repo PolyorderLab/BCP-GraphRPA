@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge parallel C2 ABTAB2 mask shards and finish probes/path diagnostics."""
+"""Merge parallel GNNExplainer shards and compute layerwise probe and path diagnostics."""
 from __future__ import annotations
 
 import argparse

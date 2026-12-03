@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Force selected non-converged C2 GNN runs to complete all 200 epochs."""
+"""Rerun early-stopped nested-scaling runs of the selected virtual-node GNN (C2) for the full 200 epochs."""
 from __future__ import annotations
 
 import argparse

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recompute the 45-condition controlled-topology RPA--GNN analysis."""
+"""Run the 45-condition controlled-topology RPA and GNN mechanistic analysis."""
 from __future__ import annotations
 
 import argparse

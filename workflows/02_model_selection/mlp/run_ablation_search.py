@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Validation-only descriptor and training-pool ablations.
+"""Run validation-only feature-group and training-pool-size MLP ablations.
 
-Every task selects its checkpoint by validation MSE and reports validation
-MAPE. The external 2k test set is deliberately absent from this runner.
+Select checkpoints by validation log-MSE and evaluate validation MAPE without
+accessing held-out test sets.
 """
 from __future__ import annotations
 import argparse, json, os, subprocess, sys, time
@@ -24,6 +24,7 @@ CFG = {"hidden_dim": 256, "depth": 3, "dropout": 0.0, "lr": 0.0005, "batch_size"
 POOL_SIZES = (1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000, 100000)
 
 def split_for(n, seed_path):
+    """Create or verify a deterministic 80/20 train/validation split index file."""
     idx = np.arange(n)
     tr, va = train_test_split(idx, test_size=0.2, random_state=42)
     target = Path(seed_path)
@@ -37,6 +38,7 @@ def split_for(n, seed_path):
     return target
 
 def descriptor_tasks():
+    """Build single-descriptor and descriptor-group ablation task specifications."""
     settings = [("full_11", "reference", FEATURES)]
     for group, members in GROUPS.items():
         settings += [(f"only_{group}", "only_group", members),
@@ -48,11 +50,13 @@ def descriptor_tasks():
              "split":"train_100k_split_indices.npz", "max_train":None} for name,kind,features in settings for seed in SEEDS]
 
 def pool_tasks():
+    """Build training-pool-size ablation task specifications across seeds."""
     return [{"id":f"train_pool__{n//1000}k__seed{seed}", "family":"training_pool", "dimension":"train_pool",
              "label":f"{n//1000}k", "features":list(FEATURES), "seed":seed, "csv":f"train_{n//1000}k_descriptor_matrix.csv",
              "split":f"train_{n//1000}k_split_indices.npz", "max_train":None} for n in POOL_SIZES for seed in SEEDS]
 
 def prepare_matrix(project, n):
+    """Extract and cache the descriptor matrix and split indices for a pool size."""
     here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here))
     import analyze_descriptors as mod
@@ -63,12 +67,13 @@ def prepare_matrix(project, n):
     split_for(n, d / f"train_{n//1000}k_split_indices.npz")
 
 def main():
+    """Schedule and monitor validation-only MLP ablation worker processes across GPUs."""
     here = Path(__file__).resolve().parent
     root = here.parents[2]
     data_root = root / "results/source_data/model_selection/mlp/ablation_validation_only"
     ap = argparse.ArgumentParser(); ap.add_argument("--gpus", default="0,1,2,3"); ap.add_argument("--slots-per-gpu", type=int, default=3); ap.add_argument("--epochs", type=int, default=200); ap.add_argument("--patience", type=int, default=30); args = ap.parse_args()
     data = data_root / "data"; data.mkdir(parents=True, exist_ok=True)
-    # Prepare every pool matrix from its own YML/MAT directory; no external test data is touched.
+    # Extract descriptor matrices for each training pool without accessing held-out test data.
     for n in POOL_SIZES: prepare_matrix(root, n)
     split_for(100000, data / "train_100k_split_indices.npz")
     tasks = descriptor_tasks() + pool_tasks(); out = data_root / "runs"; logs = data_root / "logs"; out.mkdir(exist_ok=True); logs.mkdir(exist_ok=True)

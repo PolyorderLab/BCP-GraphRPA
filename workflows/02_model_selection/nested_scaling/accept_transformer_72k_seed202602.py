@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Accept the completed 200-epoch confirmation for Transformer 72k/202602."""
+"""Promote the completed 200-epoch confirmation run for the 72,000-sample Transformer replicate (seed 202602)."""
 from __future__ import annotations
 
 import argparse

@@ -1,8 +1,5 @@
-"""
-RPA Calculator for block copolymers using Julia's PolymerArchitecture package.
-
-Optimized version that batches calculations in a single Julia subprocess.
-"""
+#!/usr/bin/env python3
+"""Compute block-copolymer RPA stability limits in batched Julia subprocess calls."""
 
 import os
 import subprocess

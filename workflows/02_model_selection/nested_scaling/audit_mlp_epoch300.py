@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extend MLP runs whose best epoch was close to the 200-epoch cap."""
+"""Audit nested-scaling MLP runs near the 200-epoch training cap by extending training to 300 epochs."""
 from __future__ import annotations
 
 import argparse

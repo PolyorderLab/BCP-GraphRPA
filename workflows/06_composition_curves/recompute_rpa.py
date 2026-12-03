@@ -1,8 +1,9 @@
-"""Recompute every bundled RPA value on exactly the published f_A grids.
+#!/usr/bin/env python3
+"""Recompute RPA stability limits across all published composition-curve grids.
 
-The bundled JSON files are immutable provenance snapshots.  This script writes
-fresh calculations to ``results/rpa_recomputed.json`` and a pointwise audit to
-``results/rpa_recomputed_comparison.csv`` without overwriting the snapshots.
+Evaluates fresh Julia RPA values on the immutable input f_A grids and writes
+results/rpa_recomputed.json alongside a pointwise comparison table in
+results/rpa_recomputed_comparison.csv without modifying the archived inputs.
 """
 
 from __future__ import annotations

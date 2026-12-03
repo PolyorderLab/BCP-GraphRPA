@@ -1,3 +1,6 @@
+# Generate out-of-distribution 6- to 10-block copolymer architectures and RPA labels.
+# Writes JLD2-backed MAT graph tensors, YAML block metadata, and generation summaries.
+
 using Pkg; Pkg.activate(@__DIR__)
 using Roots
 using Optim
@@ -12,6 +15,7 @@ using JLD2
 
 BLAS.set_num_threads(1)
 
+# Parse command-line flag and value pairs into a string dictionary.
 function parse_args()
     opts = Dict{String, String}()
     i = 1
@@ -32,6 +36,7 @@ function parse_args()
     return opts
 end
 
+# Build a canonical string signature for deduplicating generated architectures.
 function get_chain_signature(chain::BlockCopolymer, topo_type::String)
     seg_types = Int[]
     for b in chain.blocks
@@ -42,6 +47,7 @@ function get_chain_signature(chain::BlockCopolymer, topo_type::String)
     return "$(topo_type)_$(length(chain.blocks))_$(join(seg_types, ","))_$(join(f_vals, ","))"
 end
 
+# Partition a total volume fraction into continuous segments above f_min.
 function get_random_f(rng::AbstractRNG, num_segments::Int, total_f::Float64, f_min::Float64)
     if num_segments == 0
         return Float64[]
@@ -58,6 +64,7 @@ function get_random_f(rng::AbstractRNG, num_segments::Int, total_f::Float64, f_m
     return gaps .* remaining .+ f_min
 end
 
+# Sample a random acyclic copolymer architecture with degree-4 junction caps.
 function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minimum_f=0.03)
     fA = rand(rng) * 0.90 + 0.05
     edges = Tuple{Int, Int}[]
@@ -128,6 +135,7 @@ function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minim
     return chain, "Random_$(total_blocks)blocks"
 end
 
+# Convert a BlockCopolymer chain into padded node and directed-edge graph arrays.
 function polymer_to_gnn(chain; N_max::Int=32, D_feat::Int=3)
     graph = BlockCopolymerGraph(chain)
     Nv = Graphs.nv(graph)
@@ -167,10 +175,12 @@ function polymer_to_gnn(chain; N_max::Int=32, D_feat::Int=3)
     return F_pad, edge_index, edge_attr
 end
 
+# Parse a comma-separated list of integer block counts.
 function parse_block_counts(value::String)
     return [parse(Int, strip(x)) for x in split(value, ",") if !isempty(strip(x))]
 end
 
+# Save graph arrays and YAML block specifications for one accepted architecture.
 function save_sample(output_dir::String, block_count::Int, sample_idx::Int, data)
     F_pad, edge_index, edge_attr, chiN_star, k_star, topo_type, chain = data
     sample_name = "$(block_count)blocks_sample_$(lpad(sample_idx, 5, "0"))"
@@ -198,6 +208,7 @@ function save_sample(output_dir::String, block_count::Int, sample_idx::Int, data
     ))
 end
 
+# Sample deduplicated architectures per block count and evaluate RPA spinodals.
 function generate_block_transfer_set(; block_counts::Vector{Int}=[6],
     count_per_block::Int=500,
     output_dir::String=joinpath(@__DIR__, "..", "datasets", "6to10blocks_500_each"),

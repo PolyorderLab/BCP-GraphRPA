@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Resume-safe C2 E5D1 iterative local grid, matching ledger Section 8.
+"""Run staged local-grid hyperparameter search for the five-layer virtual-node GNN (C2).
 
-Phases are explicit.  Validation phases never load Test-A or Test-B.  The
-bootstrap phase combines L0 and the independent L1 three-seed screen only to
-keep the four GPUs occupied; L0 is still summarized before any L1 decision.
+Validation phases evaluate exclusively on the 80,000/20,000 development split without
+accessing held-out test sets. The bootstrap phase schedules the five-seed baseline
+alongside the three-seed local screen to saturate GPU capacity while summarizing the
+baseline prior to candidate promotion.
 """
 
 from __future__ import annotations
@@ -544,10 +545,9 @@ def l4_conditions() -> list[tuple[str, str, dict]]:
             else:
                 key = f"L4_{node}_virtualnode_edge_{edge}"
                 rows.append((base, key, {"edge_mode": edge, "edge_features_label": label}))
-    # The alternative constructions change the semantic roles of tensors
-    # (e.g. original blocks become line-graph nodes).  Reuse the declared
-    # S01-compatible constructions instead of pretending C2 junction-node
-    # embeddings transfer unchanged across those representations.
+    # Alternative graph topologies alter node and edge tensor semantics (for example,
+    # blocks become nodes in the line graph), so evaluate them with baseline topological
+    # node features (S01) rather than junction-specific learnable embeddings (C2).
     graph_rows = (
         "B2_bidirectional_free_branch_degree_full_edge",
         "B3_line_graph_free_branch_degree_full_edge",

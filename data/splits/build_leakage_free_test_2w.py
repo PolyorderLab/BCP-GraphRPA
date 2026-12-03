@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a 20k test pool disjoint from n_train_100k by MAT content."""
+"""Construct a 20k candidate test pool disjoint from the 100k training set by MAT hash."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from pathlib import Path
 
 
 def digest(path: Path) -> str:
+    """Compute a 20-byte BLAKE2b hexadecimal digest for a file."""
     hasher = hashlib.blake2b(digest_size=20)
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -23,6 +24,7 @@ def digest(path: Path) -> str:
 
 
 def main() -> None:
+    """Filter training overlaps from raw samples and write the 20k candidate test pool."""
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('source-dir', 'train-dir', 'fixed-test-dir', 'output-dir'):
         parser.add_argument('--' + name, type=Path, required=True)

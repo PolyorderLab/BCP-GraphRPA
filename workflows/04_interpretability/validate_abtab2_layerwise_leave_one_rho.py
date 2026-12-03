@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
-"""Fit low-capacity ABTAB2 layer probes with leave-one-rho-out validation.
+"""Fit fixed-capacity layerwise RPA concept probes with leave-one-rho-out validation.
 
-This script consumes the deterministic frozen-C2 layer embeddings.  Each fold
-holds out all nine ``f_A`` samples at one value of ``rho``; it never splits an
-individual rho group between training and test data.  Besides the aggregate
-score, it records every out-of-fold prediction, making numerical failures
-visible rather than hidden in a clipped layerwise figure.  Scaling and PCA are
-fit independently inside each training fold, so neither transformation sees
-the held-out rho group.  A fixed two-component whitened PCA and fixed Ridge
-penalty avoid attempting hyperparameter selection from only four inner groups.
+Evaluates two-component whitened PCA followed by Ridge regression across frozen
+GNN layer embeddings. Each validation fold holds out all nine f_A compositions
+at a single block-length asymmetry rho, fitting standardization and PCA strictly
+within the training folds.
 """
 from __future__ import annotations
 
@@ -36,7 +32,7 @@ def fit_probe(
     pca_components: int = 2,
     ridge_alpha: float = 10.0,
 ) -> list[dict[str, object]]:
-    """Fit the canonical probe from an existing layer-embedding table."""
+    """Fit leave-one-rho-out PCA-Ridge probes on precomputed layerwise embeddings."""
     frame = pd.read_csv(results_dir / "abtab2_layerwise_embeddings.csv")
     expected_rho = {0.5, 1.0, 2.0, 5.0, 10.0}
     if set(frame["rho"].unique()) != expected_rho:
@@ -98,7 +94,7 @@ def fit_probe(
     )
     summary = pd.DataFrame(summary_rows)
     summary.to_csv(results_dir / "abtab2_layerwise_pca_ridge_probe.csv", index=False)
-    # This is the canonical input consumed by the layerwise figure plotter.
+    # Export the summary columns expected by downstream plotting scripts.
     summary[["layer", "concept", "n_total", "R2_grouped_by_rho"]].rename(
         columns={"n_total": "n"}
     ).to_csv(results_dir / "abtab2_layerwise_probe.csv", index=False)

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Evaluate frozen training-pool checkpoints on one common 2k set.
+"""Evaluate frozen training-pool MLP checkpoints on a shared 2k evaluation set.
 
-The 2k set is used here as a shared evaluation set for the pre-specified
-training-pool-size ablation.  After this analysis it must not be described as
-an untouched final test set; final model reporting requires a new sealed set.
+Use the 2k split strictly as a common evaluation benchmark for the pre-specified
+training-pool-size ablation without retraining.
 """
 from __future__ import annotations
 
@@ -34,6 +33,7 @@ from validation_ablation_worker import MLP  # noqa: E402
 
 
 def calculate_metrics(y_true_log: np.ndarray, y_pred_log: np.ndarray) -> dict[str, float]:
+    """Compute original-scale and log10-scale evaluation regression metrics."""
     y_true = 10.0 ** y_true_log
     y_pred = 10.0 ** y_pred_log
     relative = np.abs(y_pred - y_true) / np.clip(np.abs(y_true), 1e-12, None) * 100.0
@@ -50,6 +50,7 @@ def calculate_metrics(y_true_log: np.ndarray, y_pred_log: np.ndarray) -> dict[st
 
 
 def main() -> None:
+    """Evaluate checkpoints across training pool sizes and export summary tables."""
     if not TEST_CSV.exists():
         raise FileNotFoundError(
             f"Missing descriptor matrix {TEST_CSV}; generate it from {TEST_SOURCE} first."

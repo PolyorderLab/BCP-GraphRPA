@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Evaluate the copied legacy-S01 scratch k* models on seed43.
+"""Evaluate reference width-256 scratch k* GNN checkpoints on the independent test set.
 
-The independent seed43 dataset is inference-only.  This script consumes the shared
-raw PyG cache prepared with ``task_type=k_wavevector``, reconstructs the exact node
-features and virtual-node graph wrapper used by the original scratch trainer, and
-strictly loads each complete checkpoint before evaluation.
+Reconstructs explicit free-end, branch-point, and degree node features with
+virtual-node graph wrapping, loads each five-layer GNN checkpoint strictly, and
+writes inference-only test predictions and error summaries.
 """
 
 from __future__ import annotations
@@ -79,7 +78,7 @@ def load_cached_test_dataset(cache: Path):
     raw = torch.load(cache, map_location="cpu", weights_only=False)
     if len(raw) != 2000:
         raise RuntimeError(f"Expected 2,000 seed43 samples, found {len(raw)} in {cache}")
-    # Reproduce load_wrapped_splits() from the original S01 k* trainer exactly.
+    # Apply explicit structural node features and virtual-node wrapping matching training.
     featured = legacy.FreeendBranchDegreeNodeFeatureWrapper(raw)
     return legacy.VirtualNodeWrapper(featured, node_mode="original")
 

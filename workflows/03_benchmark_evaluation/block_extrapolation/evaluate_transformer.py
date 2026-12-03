@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate the five frozen 80k Transformer checkpoints on the 6--10-block OOD set."""
+"""Evaluate frozen Transformer checkpoints on the 6- to 10-block extrapolation set."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def block_count(name: str) -> int:
 
 
 def load_ood_records(test_dir: Path) -> list[dict]:
-    """Load only sample YAMLs, excluding generation_summary.yml metadata."""
+    """Load sample YAML records, excluding summary metadata files."""
     records = []
     for path in sorted(test_dir.glob("[6-9]blocks_sample_*.yml")) + sorted(test_dir.glob("10blocks_sample_*.yml")):
         with path.open(encoding="utf-8") as handle:

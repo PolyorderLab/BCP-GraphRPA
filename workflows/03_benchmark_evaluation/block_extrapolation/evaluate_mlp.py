@@ -1,4 +1,5 @@
-"""Reconstructed frozen-MLP OOD inference from the archived evaluation protocol."""
+#!/usr/bin/env python3
+"""Evaluate frozen descriptor-MLP checkpoints on the 6- to 10-block extrapolation set."""
 import argparse
 import json
 import sys

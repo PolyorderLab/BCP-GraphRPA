@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Diagnose why the frozen Transformer extrapolates poorly to 6--10 blocks.
+"""Diagnose why the frozen Transformer extrapolates poorly to 6- to 10-block architectures.
 
-The experiment separates four testable mechanisms: token OOV, unseen learned
-positions, reliance on token groups, and layerwise representation drift.
+Separates four testable mechanisms: out-of-vocabulary tokens, unseen learned
+positional embeddings, token-group reliance, and layerwise representation drift.
 No checkpoint is retrained or modified on disk.
 """
 
@@ -199,8 +199,7 @@ def predict(model: torch.nn.Module, loader: DataLoader, device: torch.device) ->
 
 @torch.no_grad()
 def extract_cls_layers(model: PolymerTypeTransformerRegressor, loader: DataLoader, device: torch.device) -> tuple[list[np.ndarray], list[str]]:
-    # The pre-encoder CLS vector is identical for every sample, so only encoded
-    # layer outputs carry sample-dependent information and admit a drift metric.
+    # Collect post-encoder CLS states because the pre-encoder CLS vector is sample-invariant.
     collected: list[list[np.ndarray]] = [[] for _ in range(len(model.encoder.layers))]
     names: list[str] = []
     model.eval()

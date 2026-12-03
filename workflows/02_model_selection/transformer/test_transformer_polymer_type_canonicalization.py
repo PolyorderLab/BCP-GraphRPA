@@ -1,3 +1,6 @@
+#!/usr/bin/env python3
+"""Verify strict canonicalization invariance and structural ablation tiers for PolymerType sequences."""
+
 import copy
 import random
 import sys
@@ -13,6 +16,7 @@ from train_transformer_polymer_type import polymer_type_sequence_from_record
 
 
 def example_record():
+    """Build a synthetic four-block branched copolymer record for unit testing."""
     return {
         "base_name": "synthetic",
         "system": {
@@ -31,6 +35,7 @@ def example_record():
 
 
 def renamed_and_reordered(record):
+    """Return a copy of a polymer record with relabeled nodes, reversed ends, and shuffled blocks."""
     transformed = copy.deepcopy(record)
     blocks = transformed["system"]["components"][0]["blocks"]
     endpoint_names = sorted({endpoint for block in blocks for endpoint in block["ends"]})
@@ -43,7 +48,10 @@ def renamed_and_reordered(record):
 
 
 class StrictCanonicalizationTest(unittest.TestCase):
+    """Unit tests for PolymerType graph canonicalization and token serialization."""
+
     def test_invariant_to_labels_endpoint_names_block_order_and_end_orientation(self):
+        """Verify sequence invariance under relabeling, block shuffling, and end reversal."""
         original = example_record()
         transformed = renamed_and_reordered(original)
         for representation in (
@@ -70,6 +78,7 @@ class StrictCanonicalizationTest(unittest.TestCase):
                     self.assertEqual(expected, actual)
 
     def test_legacy_mode_remains_available_for_old_checkpoints(self):
+        """Verify that legacy serialization remains functional and prepends the CLS token."""
         tokens, numbers = polymer_type_sequence_from_record(
             example_record(), canonicalization="legacy"
         )
@@ -77,6 +86,7 @@ class StrictCanonicalizationTest(unittest.TestCase):
         self.assertEqual(tokens[0], "<CLS>")
 
     def test_structural_ablation_tiers_remove_the_intended_information(self):
+        """Verify that representation ablation tiers omit the expected topological tokens."""
         record = example_record()
         species_tokens, _ = polymer_type_sequence_from_record(
             record, representation="species_fraction_only", canonicalization="strict"

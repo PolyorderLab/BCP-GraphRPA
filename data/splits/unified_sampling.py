@@ -1,30 +1,9 @@
 #!/usr/bin/env python3
-"""
-Unified Stratified Dataset Sampling Script
+"""Partition raw 2- to 5-block copolymer samples into disjoint training and test pools.
 
-Dataset splitting workflow:
-
-  Step 1: Split 120k raw samples into a 20k test pool + 100k train pool
-           - 5,000 samples per block count (2/3/4/5 blocks) -> test pool (20k)
-           - 25,000 samples per block count (2/3/4/5 blocks) -> train pool (100k)
-           - Random sampling with seed=42
-
-  Step 2 (legacy optional): Sample nested training subsets from the 100k train pool
-           - Sizes: 1k, 2k, 3k, 4k, 5k, 6k, 7k, 8k, 9k, 10k,
-                    20k, 30k, 40k, 50k, 60k, 70k, 80k, 90k, 100k
-           - Balanced evenly across the four block counts
-           - e.g., 10k -> 2,500 per block count; 100k -> 25,000 per block count
-
-  Step 3 (legacy optional): Sample a 2k test set from the 20k test pool
-           - 500 samples per block count (2,000 total)
-
-Input:  data/datasets/raw_2to5/
-        (subdirectories 2blocks/, 3blocks/, 4blocks/, 5blocks/, 30,000 .mat+.yml each)
-
-Output: data/datasets/
-        - n_train_100k/ (or development/)  (100k training pool, flattened)
-        - n_test_pool/                     (20k candidate test pool, flattened)
-        - optional legacy nqc_train_1k/ .. nqc_train_100k/ and nqc_test_2k/
+Splits paired MAT and YAML records evenly across block counts into a 100k
+development pool and a 20k candidate test pool, with optional nested training
+subsets and a 2k test split when requested via CLI flags.
 """
 
 import os
@@ -39,9 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import threading
 import argparse
 
-# ============================================================
-# Configuration
-# ============================================================
+# Define default directory paths, block-count strata, and pool sizes.
 SOURCE_DIR = str(Path(__file__).resolve().parents[1] / "datasets/raw_2to5")
 BASE_DEST  = str(Path(__file__).resolve().parents[1] / "datasets")
 CACHE_FILE = os.path.join(BASE_DEST, ".chiNlimited_samples_cache.pkl")
@@ -49,12 +26,12 @@ CACHE_FILE = os.path.join(BASE_DEST, ".chiNlimited_samples_cache.pkl")
 TRAIN_POOL_DIR  = os.path.join(BASE_DEST, "nqc_train_pool")
 TEST_POOL_DIR   = os.path.join(BASE_DEST, "nqc_test_pool")
 
-# Target per-block-count pool sizes
+# Configure per-block-count sample quotas for test and training pools.
 N_BLOCKS_VALUES = [2, 3, 4, 5]
-SAMPLES_PER_BLOCK_TEST_POOL = 5000   # 20k test pool = 4 x 5,000
-SAMPLES_PER_BLOCK_TRAIN_POOL = 25000 # 100k train pool = 4 x 25,000
+SAMPLES_PER_BLOCK_TEST_POOL = 5000
+SAMPLES_PER_BLOCK_TRAIN_POOL = 25000
 
-# Step 2: target training-subset sizes
+# Configure target sizes for optional nested training subsets.
 TRAIN_TARGET_SIZES = [
     1000, 2000, 3000, 4000, 5000,
     6000, 7000, 8000, 9000, 10000,
@@ -62,16 +39,15 @@ TRAIN_TARGET_SIZES = [
     60000, 70000, 80000, 90000, 100000,
 ]
 
-# Step 3: final test set size (2k)
+# Set default sample size for the optional held-out test subset.
 FINAL_TEST_SIZE = 2000
 
 SEED = 42
 
 
-# ============================================================
-# Data structure
-# ============================================================
 class SampleInfo:
+    """Store file paths, block count, topology label, and RPA targets for one sample."""
+
     __slots__ = ('mat_path', 'yml_path', 'n_blocks', 'topology',
                  'k_star', 'chiN_star', 'fA')
 
@@ -86,11 +62,8 @@ class SampleInfo:
         self.fA        = fA
 
 
-# ============================================================
-# Helper functions
-# ============================================================
 def extract_block_count(topology: str) -> int:
-    """Extract block count from a topology string, e.g., 'Random_2blocks' -> 2."""
+    """Parse the integer block count from a topology identifier string."""
     if 'blocks' in topology:
         parts = topology.replace('Random_', '').replace('blocks', '')
         try:
@@ -101,7 +74,7 @@ def extract_block_count(topology: str) -> int:
 
 
 def extract_fA(data: dict) -> float:
-    """Extract total A-block volume fraction from a parsed YAML dictionary."""
+    """Sum A-segment block volume fractions from a parsed YAML configuration."""
     try:
         blocks = data.get('system', {}).get('components', [{}])[0].get('blocks', [])
         fA = 0.0
@@ -114,7 +87,7 @@ def extract_fA(data: dict) -> float:
 
 
 def process_single_file(yml_path: Path) -> tuple:
-    """Parse a single YAML file and return (n_blocks, SampleInfo) or None."""
+    """Load metadata from one YAML record when its paired MAT file exists."""
     mat_path = yml_path.with_suffix('.mat')
     if not mat_path.exists():
         return None
@@ -143,7 +116,7 @@ def process_single_file(yml_path: Path) -> tuple:
 
 
 def scan_dataset(source_dir: str, n_workers: int = 16) -> dict:
-    """Scan dataset in parallel and return {n_blocks: [SampleInfo, ...]}."""
+    """Scan a directory tree in parallel and group valid samples by block count."""
     source_path = Path(source_dir)
     samples_by_nblocks = defaultdict(list)
     lock = threading.Lock()
@@ -176,10 +149,7 @@ def stratified_uniform_sample(
     total_target: int,
     seed: int = 42
 ) -> list:
-    """
-    Uniformly stratified sampling assigning equal sample counts per block count.
-    Tops up from remaining samples if any group has a deficit.
-    """
+    """Sample equal numbers of records per block count with deficit backfilling."""
     random.seed(seed)
     n_blocks_list = sorted(samples_by_nblocks.keys())
     n_categories  = len(n_blocks_list)
@@ -194,7 +164,7 @@ def stratified_uniform_sample(
         chosen = random.sample(samples_by_nblocks[nb], n_take)
         selected.extend(chosen)
 
-    # Top up from remaining samples if any group is short
+    # Backfill any remaining quota from unselected samples.
     if len(selected) < total_target:
         deficit     = total_target - len(selected)
         all_ids     = set(range(len(s)))
@@ -216,7 +186,7 @@ def stratified_uniform_sample_from_pool(
     total_target: int,
     seed: int = 42
 ) -> list:
-    """Uniformly stratified sampling from a pool dictionary grouped by block count."""
+    """Sample equal numbers of records per block count from a pre-grouped pool."""
     random.seed(seed)
     n_blocks_list = sorted(pool_by_nblocks.keys())
     n_categories  = len(n_blocks_list)
@@ -244,13 +214,13 @@ def stratified_uniform_sample_from_pool(
 
 
 def copy_samples(samples: list, dest_dir: str) -> None:
-    """Copy paired .mat and .yml sample files into a flat destination directory."""
+    """Copy paired MAT and YAML files into a flat destination directory."""
     os.makedirs(dest_dir, exist_ok=True)
     for i, sample in enumerate(samples):
         mat_src = sample.mat_path
         yml_src = sample.yml_path
 
-        # Output filename format: {n_blocks}blocks_{orig_name}
+        # Prefix output filenames with the block count to prevent collisions.
         orig_name = Path(mat_src).stem
         new_name  = f"{sample.n_blocks}blocks_{orig_name}"
         shutil.copy2(mat_src, os.path.join(dest_dir, f"{new_name}.mat"))
@@ -261,12 +231,12 @@ def copy_samples(samples: list, dest_dir: str) -> None:
 
 
 def count_by_blocks(directory: str) -> dict:
-    """Count .yml files under directory grouped by block count."""
+    """Count YAML records in a directory grouped by their filename block prefix."""
     counts = defaultdict(int)
     for root, dirs, files in os.walk(directory):
         for f in files:
             if f.endswith('.yml'):
-                # Filename format: {n}blocks_{orig_name}.yml
+                # Parse leading block-count token from flattened sample filenames.
                 parts = f.split('_')
                 if parts:
                     block_str = parts[0].replace('blocks', '')
@@ -279,7 +249,7 @@ def count_by_blocks(directory: str) -> dict:
 
 
 def print_block_distribution(title: str, samples_or_counts, is_counts=False):
-    """Print sample counts broken down by block count."""
+    """Print total and per-block-count sample tallies."""
     if is_counts:
         counts = samples_or_counts
     else:
@@ -295,11 +265,8 @@ def print_block_distribution(title: str, samples_or_counts, is_counts=False):
         print(f"    {nb}-blocks: {counts[nb]}")
 
 
-# ============================================================
-# Step 1: Split full dataset -> test pool (20k) + train pool (100k)
-# ============================================================
 def step1_split_pools(samples_by_nblocks: dict, seed: int = 42):
-    """Split full dataset into test pool (20k) and train pool (100k) and write both to disk."""
+    """Partition raw samples into disjoint 20k test and 100k training pools on disk."""
     print("\n" + "=" * 60)
     print("Step 1: Splitting Test Pool (20k) & Train Pool (100k)")
     print("=" * 60)
@@ -325,7 +292,7 @@ def step1_split_pools(samples_by_nblocks: dict, seed: int = 42):
 
     print(f"\n  Summary: test_pool={len(test_pool_samples)}, train_pool={len(train_pool_samples)}")
 
-    # Write both pools to disk
+    # Persist disjoint test and training pools to disk.
     print(f"\n  Saving test pool to {TEST_POOL_DIR}")
     copy_samples(test_pool_samples, TEST_POOL_DIR)
     copy_samples(train_pool_samples, TRAIN_POOL_DIR)
@@ -333,16 +300,13 @@ def step1_split_pools(samples_by_nblocks: dict, seed: int = 42):
     return test_pool_samples, train_pool_samples
 
 
-# ============================================================
-# Step 2: Sample training subsets from the train pool
-# ============================================================
 def step2_sample_train_sets(train_pool_samples: list, seed: int = 42):
-    """Sample balanced 1k-100k training subsets from the train pool."""
+    """Sample block-balanced nested training subsets from the training pool."""
     print("\n" + "=" * 60)
     print("Step 2: Sampling Training Subsets from Train Pool (1k-100k)")
     print("=" * 60)
 
-    # Group by block count
+    # Group training pool records by block count.
     train_pool_by_nb = defaultdict(list)
     for s in train_pool_samples:
         train_pool_by_nb[s.n_blocks].append(s)
@@ -352,7 +316,7 @@ def step2_sample_train_sets(train_pool_samples: list, seed: int = 42):
                                 if target_size % 1000 == 0 and target_size >= 1000
                                 else f"nqc_train_{target_size}")
 
-        # Skip if target subset is already populated
+        # Skip subset generation when the destination directory is already populated.
         if os.path.exists(dest_dir):
             existing = len([f for f in os.listdir(dest_dir) if f.endswith('.yml')])
             if existing >= target_size * 0.98:
@@ -370,11 +334,8 @@ def step2_sample_train_sets(train_pool_samples: list, seed: int = 42):
     print("\n  Step 2 complete.")
 
 
-# ============================================================
-# Step 3: Sample final 2k test set from the test pool
-# ============================================================
 def step3_sample_test_set(test_pool_samples: list, seed: int = 42):
-    """Sample a balanced 2k test set (500 per block count) from the saved 20k test pool."""
+    """Sample a block-balanced 2k test set from the saved 20k test pool."""
     print("\n" + "=" * 60)
     print("Step 3: Sampling Final Test Set (2k) from Test Pool (20k)")
     print("=" * 60)
@@ -387,7 +348,7 @@ def step3_sample_test_set(test_pool_samples: list, seed: int = 42):
             print(f"  [Skip] nqc_test_2k already exists ({existing} samples)")
             return
 
-    # Rescan the saved test pool directory and group by block count
+    # Reload saved test-pool YAML metadata grouped by block count.
     print(f"  Rescanning test pool directory: {TEST_POOL_DIR}")
     test_pool_by_nb = defaultdict(list)
 
@@ -395,7 +356,7 @@ def step3_sample_test_set(test_pool_samples: list, seed: int = 42):
         for fname in files:
             if not fname.endswith('.yml'):
                 continue
-            # Filename format: {nblocks}_{orig_name}.yml
+            # Extract block count from the leading filename prefix.
             parts = fname.split('_')
             if not parts:
                 continue
@@ -433,10 +394,8 @@ def step3_sample_test_set(test_pool_samples: list, seed: int = 42):
     print(f"  Done: {dest_dir}")
 
 
-# ============================================================
-# Main workflow
-# ============================================================
 def main():
+    """Parse CLI arguments and execute stratified pool and subset sampling."""
     global SOURCE_DIR, BASE_DEST, CACHE_FILE, TRAIN_POOL_DIR, TEST_POOL_DIR, SEED
     global SAMPLES_PER_BLOCK_TRAIN_POOL, SAMPLES_PER_BLOCK_TEST_POOL
     parser = argparse.ArgumentParser(description='Select development and candidate pools from raw paired samples')
@@ -458,33 +417,31 @@ def main():
         parser.error('Output pool already exists; choose another output directory')
     Path(BASE_DEST).mkdir(parents=True, exist_ok=True)
     CACHE_FILE = os.path.join(BASE_DEST, '.chiNlimited_samples_cache.pkl')
-    # Scan the requested source on each run; do not reuse a cache from another source.
+    # Scan the requested source directory freshly on each invocation.
 
     print("=" * 60)
     print("Unified Stratified Dataset Sampling")
     print(f"Source: {SOURCE_DIR} -> {BASE_DEST}")
     print("=" * 60)
 
-    # 0. Scan source directory
+    # Scan raw paired MAT and YAML records.
     samples_by_nblocks = scan_dataset(SOURCE_DIR, n_workers=16)
 
     for nb in sorted(samples_by_nblocks.keys()):
         print(f"    {nb}-blocks: {len(samples_by_nblocks[nb])}")
 
-    # Step 1
+    # Partition into disjoint test and training pools.
     test_pool, train_pool = step1_split_pools(samples_by_nblocks, seed=SEED)
 
-    # Step 2
+    # Optionally generate historical nested training subsets.
     if args.legacy_subsets:
         step2_sample_train_sets(train_pool, seed=SEED)
 
-    # Step 3
+    # Optionally generate historical 2k test subset.
     if args.legacy_subsets:
         step3_sample_test_set(test_pool, seed=SEED)
 
-    # ============================================================
-    # Final report
-    # ============================================================
+    # Print final per-block sample counts across generated directories.
     print("\n" + "=" * 60)
     print("Final Report: Sample Counts by Block Count")
     print("=" * 60)

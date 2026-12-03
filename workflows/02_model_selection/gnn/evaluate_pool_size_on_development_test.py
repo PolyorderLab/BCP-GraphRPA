@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Evaluate frozen pool-size checkpoints on the shared 2k development test.
+"""Evaluate frozen training-pool checkpoints on the 2,000-sample development test set.
 
-This is inference only: it does not retrain models or overwrite their validation
-artifacts.  The shared leakage-free 2k set is intentionally recorded as a
-development-test benchmark because its results are used to draw the learning
-curve and must not be presented as the final untouched test set.
+This script performs inference only without retraining models or modifying validation
+artifacts. Results on the shared leakage-free 2,000-sample set are recorded strictly as
+a development-test learning curve rather than a final held-out test evaluation.
 """
 
 from __future__ import annotations
@@ -86,8 +85,8 @@ def main() -> None:
     args.output_root.mkdir(parents=True, exist_ok=True)
     device = torch.device(args.device if torch.cuda.is_available() else "cpu")
 
-    # All pool-size runs are S01, so one shared, identically wrapped test set is
-    # sufficient and guarantees every point is evaluated on exactly these samples.
+    # All pool-size runs use the baseline virtual-node GNN (S01), so one shared wrapped
+    # test set ensures identical sample evaluation across pool sizes.
     reference_config = records[0][0]
     test_source = load_and_process_dataset(str(args.test_dir), task_type="chiN")
     test_data = source.build_wrapped_dataset(test_source, reference_config)

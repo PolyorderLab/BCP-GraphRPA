@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit whether phase-diagram coordinate points occur in n_train_100k."""
+"""Audit whether phase-diagram coordinate points overlap with the 100k training pool."""
 
 import argparse
 from collections import defaultdict
@@ -22,7 +22,7 @@ RATIO_TOL = 5e-8
 
 
 def load_sample(path):
-    """Fast parser for the repository's uniform generated YAML schema."""
+    """Parse spinodal target and block connectivity records from a generated YAML file."""
     text = path.read_text(encoding="utf-8")
     chi = float(re.search(r"χN_star:\s*([0-9.eE+-]+)", text).group(1))
     pattern = re.compile(
@@ -35,6 +35,7 @@ def load_sample(path):
 
 
 def path_order(blocks):
+    """Return both directed end-to-end block sequences for linear copolymer graphs."""
     adj = defaultdict(list)
     for i, b in enumerate(blocks):
         u, v = b["ends"]
@@ -56,15 +57,17 @@ def path_order(blocks):
 
 
 def close(a, b, tol=RATIO_TOL):
+    """Return whether two floating-point values agree within the given tolerance."""
     return abs(a - b) <= tol
 
 
 def mapped_segment(segment, swapped):
+    """Return the monomer segment label after optional A/B species inversion."""
     return ({"A": "B", "B": "A"}[segment] if swapped else segment)
 
 
 def match_m_architecture(blocks, n_b_arms, swapped=False):
-    """Strictly match M1/M2, including arm positions and prescribed fractions."""
+    """Match M1 or M2 miktoarm architectures under strict arm positions and volume ratios."""
     n = len(blocks)
     if n != n_b_arms + 2:
         return None
@@ -93,12 +96,14 @@ def match_m_architecture(blocks, n_b_arms, swapped=False):
         if not (close(a_leaf[0]["length"], effective_fa / 2)
                 and close(a_ext["length"], effective_fa / 2)):
             continue
-        if n_b_arms == 3:  # M1: extended B is B2=0.25; leaf B1/B3 are 0.05/0.70.
+        # Enforce M1 arm fractions: extended B2 = 0.25 and leaf arms B1/B3 = 0.05/0.70.
+        if n_b_arms == 3:
             ratios = sorted(x["length"] / effective_fb for x in b_leaf)
             if (close(b_ext["length"], .25 * effective_fb)
                     and close(ratios[0], .05) and close(ratios[1], .70)):
                 return effective_fa
-        else:  # M2: extended B is B2=0.26; leaf B1 is 0.74.
+        # Enforce M2 arm fractions: extended B2 = 0.26 and leaf arm B1 = 0.74.
+        else:
             if (close(b_ext["length"], .26 * effective_fb)
                     and close(b_leaf[0]["length"], .74 * effective_fb)):
                 return effective_fa
@@ -106,7 +111,7 @@ def match_m_architecture(blocks, n_b_arms, swapped=False):
 
 
 def m_rule_error(blocks, n_b_arms, swapped=False):
-    """Minimum max absolute fraction error among samples with the correct M skeleton."""
+    """Compute the minimum worst-case block-fraction deviation across matching M skeletons."""
     if len(blocks) != n_b_arms + 2:
         return None
     adj = defaultdict(list)
@@ -147,7 +152,7 @@ def m_rule_error(blocks, n_b_arms, swapped=False):
 
 
 def classify(blocks):
-    """Return topology interpretations without equal-same-type constraints, except M1/M2."""
+    """Identify matching benchmark topologies and effective A-block fractions."""
     n = len(blocks)
     train_fa = sum(b["length"] for b in blocks if b["segment"] == "A")
     found = []
@@ -159,7 +164,7 @@ def classify(blocks):
         if "ABA" in sequences: found.append(("ABA", train_fa, "direct"))
         if "BAB" in sequences: found.append(("ABA", 1 - train_fa, "A/B-complement"))
     if n == 4 and sequences & {"ABAB", "BABA"}:
-        # With no directed chain end, both the direct and A/B-complement interpretations are valid.
+        # Record both direct and A/B-complement interpretations for undirected ABAB chains.
         found.append(("ABAB", train_fa, "direct"))
         found.append(("ABAB", 1 - train_fa, "A/B-complement"))
     if n == 5:
@@ -188,16 +193,17 @@ def classify(blocks):
 
 
 def relaxed_topology_matches(blocks):
-    """Match topology/A-B arrangement without any equal-fraction constraints.
+    """Match copolymer topologies without equal-fraction constraints on same-species blocks.
 
-    Returns {topology: {effective_f_A, ...}}.  A direct color match uses the
-    sample's f_A; a global A/B-swapped match uses its f_B = 1-f_A.
+    Returns a mapping from topology name to effective A-block volume fractions,
+    using ``1 - f_A`` when matched under global A/B inversion.
     """
     n = len(blocks)
     sample_f_a = sum(b["length"] for b in blocks if b["segment"] == "A")
     result = defaultdict(set)
 
     def add(name, swapped=False):
+        """Record effective A-block fraction for a direct or A/B-inverted match."""
         result[name].add((1 - sample_f_a) if swapped else sample_f_a)
 
     path_targets = {2: ("AB", "AB"), 3: ("ABA", "ABA"),
@@ -216,7 +222,7 @@ def relaxed_topology_matches(blocks):
         u, v = b["ends"]
         adj[u].append((v, b)); adj[v].append((u, b))
 
-    # AB2/AB3: one target-A arm and n-1 target-B arms; also accept global swap.
+    # Match AB2 and AB3 stars under both direct and globally inverted A/B assignments.
     if n in (3, 4):
         centers = [node for node, links in adj.items() if len(links) == n]
         if centers:
@@ -228,7 +234,8 @@ def relaxed_topology_matches(blocks):
                 add("AB2" if n == 3 else "AB3", True)
 
     def match_m(center_degree, expected_blocks, name, swapped=False):
-        # Target pattern: center has one A leaf, B leaf/leaves, and one B--A arm.
+        """Check whether any junction satisfies the M1 or M2 star-arm connectivity."""
+        # Require one A leaf arm, the expected B leaf arms, and one extended B-A arm.
         conv = (lambda s: "B" if s == "A" else "A") if swapped else (lambda s: s)
         for center, links in adj.items():
             if len(links) != center_degree:
@@ -256,6 +263,7 @@ def relaxed_topology_matches(blocks):
 
 
 def main():
+    """Run the phase-diagram overlap audit and write CSV and Markdown reports."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--coord-csv", type=Path, default=COORD)
     parser.add_argument("--data-dir", type=Path, default=DATA)

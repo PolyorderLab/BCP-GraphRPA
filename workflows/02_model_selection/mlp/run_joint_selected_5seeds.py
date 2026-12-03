@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train the frozen joint OFAT-selected configuration for five seeds."""
+"""Train the selected MLP hyperparameter configuration across five random seeds."""
 from __future__ import annotations
 import json, os, subprocess, sys
 from pathlib import Path
@@ -10,6 +10,7 @@ CONFIG = {"batch_size": 256, "lr": 0.0005, "hidden_dim": 256, "depth": 3,
           "dropout": 0.0, "weight_decay": 1e-5, "epochs": 200, "patience": 30}
 
 def main():
+    """Launch and verify five-seed training runs for the selected MLP configuration."""
     here = Path(__file__).resolve().parent
     root = here.parents[2]
     mlp = root / "results/source_data/model_selection/mlp"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Resume-safe validation-only OFAT search for the publication GNN."""
+"""Run resume-safe validation-only one-factor-at-a-time hyperparameter search for the GNN."""
 from __future__ import annotations
 
 import argparse, csv, hashlib, json, os, subprocess, sys, time
@@ -138,9 +138,7 @@ def main():
     slots = [g for g in a.gpus.split(',') for _ in range(a.slots_per_gpu)]
     worker = ROOT / 'src/models/gnn_validation_worker.py'
     while pending or active:
-        # Treat each repeated entry in ``slots`` as an independent capacity
-        # slot.  The previous set-based filter collapsed duplicate GPU IDs,
-        # so ``--slots-per-gpu 2`` silently behaved like one worker/GPU.
+        # Treat each repeated GPU entry in slots as an independent capacity slot.
         used_counts = {g: sum(x['gpu'] == g for x in active) for g in set(slots)}
         free = []
         for g in slots:

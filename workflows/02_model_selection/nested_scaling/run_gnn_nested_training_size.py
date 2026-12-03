@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the frozen final C2 model on nested 8k--80k training subsets."""
+"""Train and evaluate the selected virtual-node GNN (C2) across nested training subsets from 8,000 to 80,000 samples."""
 from __future__ import annotations
 
 import argparse

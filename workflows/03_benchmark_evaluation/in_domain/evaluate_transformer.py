@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate the five frozen 80k Transformer checkpoints on the seed43 2k test set."""
+"""Evaluate frozen Transformer checkpoints on the independent in-domain test set."""
 
 from __future__ import annotations
 

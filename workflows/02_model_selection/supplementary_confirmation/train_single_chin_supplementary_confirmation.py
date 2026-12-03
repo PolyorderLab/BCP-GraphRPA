@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single-run trainer for supplementary chiN confirmation experiments."""
+"""Train and evaluate a single GNN representation confirmation run."""
 
 from __future__ import annotations
 
@@ -19,8 +19,7 @@ from torch.utils.data import Subset
 from torch_geometric.loader import DataLoader
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[3]
-# External data are deliberately not duplicated in this reproducibility bundle.
-# Set TAPD_DATA_ROOT to the directory that contains ``chiNlimited/``.
+# Resolve dataset directories from environment overrides or the default data root.
 PROJECT_ROOT = Path(os.environ.get("TAPD_PROJECT_ROOT", PACKAGE_ROOT))
 DATA_ROOT = Path(os.environ.get("TAPD_DATA_ROOT", PACKAGE_ROOT / "data"))
 sys.path.append(str(PROJECT_ROOT))

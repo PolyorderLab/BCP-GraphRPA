@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train the frozen C2-512 embedding MLP for one k* label budget."""
+"""Train an MLP probe on frozen width-512 GNN embeddings at a specified k* label budget."""
 
 from __future__ import annotations
 
@@ -164,8 +164,7 @@ def main() -> None:
         raise ValueError(
             f"Invalid validation size {args.validation_size}; maximum is {len(val_x)}"
         )
-    # Reset the generator for each canonical pool, matching the graph trainer's
-    # paired subset protocol exactly for every method, size, and seed.
+    # Reset the random generator per pool to match the graph trainer's paired subset protocol.
     def select_positions(pool_name, pool_length, size):
         if not args.stratify_block_count:
             return np.random.default_rng(args.seed).permutation(pool_length)[:size]

@@ -1,4 +1,5 @@
-"""Evaluate frozen MLP checkpoints on the independent seed43 test set."""
+#!/usr/bin/env python3
+"""Evaluate frozen descriptor-MLP checkpoints on the independent in-domain test set."""
 import argparse
 import json
 import sys

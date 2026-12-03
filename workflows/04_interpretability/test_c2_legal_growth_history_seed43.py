@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sample C2 sensitivity to generator-valid node-growth histories on seed43."""
+"""Evaluate frozen GNN prediction stability across valid tree-growth node orderings."""
 
 from __future__ import annotations
 

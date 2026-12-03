@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Reproduce the Seed-43 legal-growth-history sensitivity experiment.
+"""Evaluate frozen GNN sensitivity to valid tree-growth node orderings.
 
-The output contains one row for every selected graph, frozen checkpoint, and
-history (the stored order plus three alternative generator-valid orders).
+Records predictions across the five frozen GNN checkpoints for each sampled
+test graph under its stored node ordering and alternative sequential
+tree-growth orderings.
 """
 from __future__ import annotations
 

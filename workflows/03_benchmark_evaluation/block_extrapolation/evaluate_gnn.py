@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate each frozen C2 nested-80k checkpoint on the 6--10-block OOD set."""
+"""Evaluate frozen five-layer GNN checkpoints on the 6- to 10-block extrapolation set."""
 
 from __future__ import annotations
 

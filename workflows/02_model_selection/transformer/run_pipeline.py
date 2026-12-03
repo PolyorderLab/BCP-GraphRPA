@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run all validation-only Transformer phases, then the frozen 2k test evaluation."""
+"""Execute the multi-stage PolymerType Transformer selection pipeline and final test evaluation."""
 
 import json
 import subprocess
@@ -15,6 +15,7 @@ import run_experiment as exp  # noqa: E402
 
 
 def top_two_by_family(summary, configs):
+    """Select the top two configurations per hyperparameter family by validation MAPE."""
     by_id = {config["config_id"]: config for config in configs}
     selected = {}
     for family in exp.FAMILIES:
@@ -29,6 +30,7 @@ def top_two_by_family(summary, configs):
 
 
 def build_interactions(selection):
+    """Construct pairwise interaction grids from the top two values per family."""
     specs = [
         ("lr_x_batch", "lr", "batch_size"),
         ("size_x_layers", "model_size", "num_layers"),
@@ -52,6 +54,7 @@ def build_interactions(selection):
 
 
 def build_confirmation(ofat_summary, ofat_configs, interaction_summary, interaction_configs):
+    """Assemble the combined confirmation configuration from interaction and OFAT winners."""
     config = deepcopy(exp.ANCHOR)
     by_id = {item["config_id"]: item for item in interaction_configs}
     for grid in ("lr_x_batch", "size_x_layers", "dropout_x_weight_decay"):
@@ -73,11 +76,10 @@ def build_confirmation(ofat_summary, ofat_configs, interaction_summary, interact
 
 
 def main():
+    """Run OFAT, interaction, confirmation, representation ablation, and test phases."""
     max_per_gpu = 2
-    # The pool-size GNN workers are CPU-heavy and use little VRAM, so retain
-    # two Transformer workers per shared card.  Once a
-    # card is free of GNN workers, use the spare compute with up to three
-    # Transformer workers on that card.
+    # Limit concurrency to two Transformer workers on GPUs shared with CPU-bound GNN
+    # jobs, and scale up to three workers on GPUs with no active GNN processes.
     idle_gpu_slots = 3
     if not exp.manifest_path("ofat").exists():
         exp.write_manifest("ofat", exp.build_ofat_configs())

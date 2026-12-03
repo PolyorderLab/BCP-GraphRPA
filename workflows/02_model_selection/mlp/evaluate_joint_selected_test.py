@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate frozen joint-selected checkpoints on the sealed 2k final test."""
+"""Evaluate frozen joint-selected MLP checkpoints on the held-out 2k test set."""
 from __future__ import annotations
 import json, sys
 from pathlib import Path
@@ -22,6 +22,7 @@ from src.models.mlp_validation_worker import MLP as Network  # noqa: E402
 from analyze_descriptors import extract_split  # noqa: E402
 
 def metrics(t,p):
+    """Compute original-scale and log10-scale test regression metrics."""
     tr,pr=10.0**t,10.0**p; rel=np.abs(pr-tr)/np.clip(np.abs(tr),1e-12,None)*100
     return {"test_mape_percent":float(rel.mean()),"test_relative_error_p95_percent":float(np.percentile(rel,95)),
             "test_rmse_log10":float(np.sqrt(mean_squared_error(t,p))),"test_mae_log10":float(mean_absolute_error(t,p)),
@@ -29,6 +30,7 @@ def metrics(t,p):
             "test_mae_raw":float(mean_absolute_error(tr,pr)),"test_r2_raw":float(r2_score(tr,pr))}
 
 def main():
+    """Evaluate five-seed joint-selected MLP checkpoints and write summary metrics."""
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     status = json.loads((OUT_DIR / "training_status.json").read_text(encoding="utf-8"))
     if status["completed"] != 5 or status["failed"]:

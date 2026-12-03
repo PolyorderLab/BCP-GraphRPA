@@ -1,11 +1,11 @@
-"""Minimal neural-network definitions required to load the final C2 weights."""
+"""Define the GINE encoder and scalar regression head for frozen GNN checkpoints."""
 
 import torch.nn as nn
 from torch_geometric.nn import GINEConv, global_mean_pool
 
 
 class GINEEncoder(nn.Module):
-    """Five-layer edge-aware GIN encoder used by the saved checkpoints."""
+    """Encode junction-block graphs with edge-aware GINE message-passing layers."""
 
     def __init__(self, in_feats, edge_dim, hidden_dim=256, num_layers=4):
         super().__init__()

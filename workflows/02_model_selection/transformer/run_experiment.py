@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare, run, and aggregate the frozen 100k validation-only study."""
+"""Prepare, execute, and aggregate validation-only PolymerType Transformer experiments."""
 
 from __future__ import annotations
 
@@ -19,9 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 CODE_ROOT = Path(__file__).resolve().parent
-# The default preserves the published 100k study.  Dedicated reruns can set
-# these paths through the environment so their manifests, checkpoints, and
-# summaries remain completely separate.
+# Default paths target the 100k development study; environment variables allow isolated reruns.
 EXPERIMENT_ROOT = Path(os.environ.get(
     "TRANSFORMER_EXPERIMENT_ROOT", str(ROOT / "results/source_data/model_selection/transformer")
 ))
@@ -67,6 +65,7 @@ FAMILIES = {
 
 
 def slug(value):
+    """Format a hyperparameter value into a filesystem-safe identifier."""
     if isinstance(value, tuple):
         return f"d{value[0]}h{value[1]}"
     if isinstance(value, float):
@@ -75,10 +74,12 @@ def slug(value):
 
 
 def anchor_value(family):
+    """Return the anchor configuration value for a hyperparameter family."""
     return (ANCHOR["d_model"], ANCHOR["num_heads"]) if family == "model_size" else ANCHOR[family]
 
 
 def apply_value(config, family, value):
+    """Return a copy of a configuration updated with a single family value."""
     result = deepcopy(config)
     if family == "model_size":
         result["d_model"], result["num_heads"] = value
@@ -88,6 +89,7 @@ def apply_value(config, family, value):
 
 
 def build_ofat_configs():
+    """Construct the 28 one-factor-at-a-time Transformer configurations."""
     configs = [{
         "config_id": "anchor",
         "phase": "ofat",
@@ -114,10 +116,12 @@ def build_ofat_configs():
 
 
 def manifest_path(phase):
+    """Return the experiment manifest path for a study phase."""
     return EXPERIMENT_ROOT / phase / "experiment_manifest.json"
 
 
 def write_manifest(phase, configs):
+    """Write the phase experiment manifest JSON file."""
     phase_root = EXPERIMENT_ROOT / phase
     phase_root.mkdir(parents=True, exist_ok=True)
     payload = {
@@ -137,10 +141,12 @@ def write_manifest(phase, configs):
 
 
 def load_configs(phase):
+    """Load candidate configurations from a phase manifest."""
     return json.loads(manifest_path(phase).read_text(encoding="utf-8"))["configs"]
 
 
 def command_for(config, seed, output_dir, smoke=False):
+    """Build the CLI command to train a single configuration and seed."""
     command = [
         str(PYTHON), str(TRAINER),
         "--data-dir", str(DATA_DIR),
@@ -171,7 +177,7 @@ def command_for(config, seed, output_dir, smoke=False):
 
 
 def _gpu_index_by_pid():
-    """Return the physical GPU index for visible CUDA process IDs, if available."""
+    """Map active CUDA process IDs to physical GPU indices via nvidia-smi."""
     try:
         gpu_rows = subprocess.check_output(
             ["nvidia-smi", "--query-gpu=index,uuid", "--format=csv,noheader,nounits"], text=True
@@ -195,8 +201,7 @@ def _gnn_gpu_counts():
     gnn_pids = {int(row.strip().split(None, 1)[0]) for row in ps_rows if "gnn_validation_worker.py" in row}
     pid_to_gpu = _gpu_index_by_pid()
     if gnn_pids and not pid_to_gpu:
-        # CUDA visibility could not be inspected: keep the conservative
-        # one-worker-per-GPU policy rather than accidentally over-subscribing.
+        # Fall back to conservative single-slot scheduling when GPU mapping is unavailable.
         return None
     counts = [0, 0, 0, 0]
     for pid, gpu in pid_to_gpu.items():
@@ -206,10 +211,10 @@ def _gnn_gpu_counts():
 
 
 def _adopt_active_workers(runs_root, waiting, logs_root):
-    """Adopt Transformer children left running by a replaced coordinator.
+    """Adopt running Transformer worker processes from a prior coordinator invocation.
 
-    Each adopted child is matched by its --output-dir.  This permits a new
-    coordinator to resume safely without launching a duplicate run.
+    Match active child processes by ``--output-dir`` to resume monitoring without
+    launching duplicate runs.
     """
     try:
         ps_rows = subprocess.check_output(["ps", "-eo", "pid=,args="], text=True).splitlines()
@@ -241,6 +246,7 @@ def _adopt_active_workers(runs_root, waiting, logs_root):
 
 
 def _adopted_running(pid):
+    """Check whether an adopted process ID is still alive."""
     try:
         os.kill(pid, 0)
         return True
@@ -249,6 +255,7 @@ def _adopted_running(pid):
 
 
 def run_phase(phase, max_per_gpu, idle_gpu_slots=None):
+    """Schedule and monitor all seed runs for a study phase across GPUs."""
     configs = load_configs(phase)
     runs_root = EXPERIMENT_ROOT / phase / "runs"
     logs_root = EXPERIMENT_ROOT / phase / "logs"
@@ -340,6 +347,7 @@ def run_phase(phase, max_per_gpu, idle_gpu_slots=None):
 
 
 def aggregate(phase):
+    """Aggregate completed five-seed validation metrics for a study phase."""
     configs = load_configs(phase)
     rows = []
     missing = []
@@ -394,6 +402,7 @@ def aggregate(phase):
 
 
 def smoke_test():
+    """Run a short CPU smoke test on a 200-sample subset."""
     output_dir = EXPERIMENT_ROOT / "smoke_test"
     output_dir.mkdir(parents=True, exist_ok=True)
     command = command_for(build_ofat_configs()[0], SEEDS[0], output_dir, smoke=True)
@@ -401,6 +410,7 @@ def smoke_test():
 
 
 def main():
+    """Dispatch CLI actions for preparing, running, or aggregating OFAT experiments."""
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["prepare-ofat", "smoke-test", "run-ofat", "aggregate-ofat"])
     parser.add_argument("--max-per-gpu", type=int, default=1)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train PolymerType models using only a fixed train/validation development split."""
+"""Train a PolymerType Transformer regressor on a train/validation development split."""
 
 from __future__ import annotations
 
@@ -46,6 +46,7 @@ VAL_FRACTION = 0.2
 
 
 def write_predictions(path, names, y_true, y_pred):
+    """Write per-sample ground-truth and predicted chiN* values to a CSV file."""
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(["base_name", "true", "pred"])
@@ -53,6 +54,7 @@ def write_predictions(path, names, y_true, y_pred):
 
 
 def build_model(args, train_dataset):
+    """Instantiate a PolymerTypeTransformerRegressor from CLI arguments and vocabulary."""
     return PolymerTypeTransformerRegressor(
                 vocab_size=len(train_dataset.vocab),
                 d_model=args.d_model,
@@ -68,6 +70,7 @@ def build_model(args, train_dataset):
 
 
 def parse_args():
+    """Parse command-line arguments for validation-only Transformer training."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", required=True)
     parser.add_argument("--records-cache")
@@ -107,6 +110,7 @@ def parse_args():
 
 
 def main():
+    """Load development data, train the Transformer regressor, and save validation artifacts."""
     args = parse_args()
     if args.min_epochs < 0:
         raise ValueError("--min-epochs must be non-negative")
@@ -161,7 +165,7 @@ def main():
     train_records = [records[int(index)] for index in train_indices]
     val_records = [records[int(index)] for index in val_indices]
 
-    # Fit vocabulary and maximum sequence length on fitting records only.
+    # Fit the token vocabulary and maximum sequence length strictly on the training split.
     train_dataset = PolymerTypeDataset(
         train_records,
         order_variant="canonical",

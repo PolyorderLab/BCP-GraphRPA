@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
-"""Train k* transfer heads from the final C2 chiN encoders.
+"""Train k* transfer and scratch models from the width-512 five-layer GNN architecture.
 
-This is the C2-compatible replacement for the legacy k* transfer trainer.
-The important architectural difference is that C2 uses a positional learnable-node
-embedding (80 x 512) and zeroed input node features, rather than the legacy
-three-channel handcrafted node features.
-
-The train/validation split is always made from ``n_train_100k`` with random state
-42.  The independent seed43 set is loaded only after training and is never used
-for checkpoint selection.
+Uses learnable node-slot embeddings (80 x 512) with zeroed input node features
+and virtual-node connectivity. Constructs training and validation splits from
+the 100,000-sample development pool and evaluates selected checkpoints once on
+the independent 2,000-sample test set.
 """
 
 from __future__ import annotations
@@ -23,8 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-# src.plotting imports Matplotlib even though this trainer does not draw figures.
-# A local writable cache avoids repeated font-cache construction in parallel jobs.
+# Set a writable Matplotlib cache directory to avoid repeated font-cache builds.
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/tapd_mplconfig")
 
 import numpy as np
@@ -50,9 +45,7 @@ TEST_DATA_DIR = PROJECT_ROOT / "data/datasets/n_test_2k_leakage_free_seed43_inde
 FINALMODEL_ROOT = PROJECT_ROOT / "checkpoints/gnn"
 CHIN_GRAPH_CACHE = PROJECT_ROOT / "results/cache/n_train_100k_chiN_data.pt"
 SEEDS = (202601, 202602, 202603, 202604, 202605)
-# ``scratch`` deliberately keeps the C2 architecture (including the learnable
-# positional node table) but skips loading any chiN checkpoint.  It is the
-# true randomly initialized control for the C2 transfer protocols.
+# Retain the identical learnable-node GNN architecture without pretrained weights in scratch mode.
 TRANSFER_MODES = ("scratch", "frozen_encoder", "finetune_encoder", "two_stage")
 
 TASK_TYPE = "k_wavevector"
@@ -124,8 +117,7 @@ def load_c2_encoder(
 
 
 def validate_forward(model: SingleTaskRegressor, device: torch.device) -> tuple[int, ...]:
-    # Seven ordinary nodes plus the virtual node. The real data wrapper uses the
-    # same zero-node/full-edge construction.
+    # Construct a minimal seven-node chain plus virtual node to verify forward-pass shapes.
     num_nodes = 8
     edges = []
     for node in range(num_nodes - 2):
@@ -202,9 +194,7 @@ def make_loaders(args, seed: int):
     train_idx, val_idx = train_test_split(
         indices, test_size=0.2, random_state=SPLIT_RANDOM_STATE
     )
-    # Learning-curve runs use paired, nested subsets: for a given seed every
-    # protocol sees the same prefix of the same permutation.  The independent
-    # seed43 test set remains untouched and is loaded only after model selection.
+    # Sample seed-paired nested training subsets while keeping the independent test set untouched.
     if args.stratify_block_count and args.train_size is None:
         raise ValueError("--stratify-block-count requires --train-size")
 
@@ -300,8 +290,7 @@ def train_phase(
     )
     for epoch in trange(start_epoch, start_epoch + epochs, desc="Training", unit="epoch"):
         model.train()
-        # Freezing parameters alone still updates BatchNorm buffers. Keeping the
-        # encoder in eval mode makes frozen_encoder and stage 1 genuinely frozen.
+        # Keep the encoder in evaluation mode when frozen so BatchNorm statistics do not update.
         if not encoder_trainable:
             model.encoder.eval()
         train_total = 0.0
@@ -440,8 +429,7 @@ def run(args) -> None:
     best_path = args.output_dir / "best_model.pth"
 
     if args.transfer_mode == "scratch":
-        # Keep the C2 transfer learning-rate convention for a fair control:
-        # encoder 5e-4 and decoder 5e-3 from epoch 1, with no pretrained state.
+        # Match encoder and decoder learning rates to the transfer protocols from epoch 1.
         set_encoder_trainable(model, True)
         optimizer = optimizer_for(model, True, args.encoder_lr, args.decoder_lr)
         best_val = train_phase(

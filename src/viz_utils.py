@@ -1,3 +1,5 @@
+"""Generate training loss curves, parity plots, and multi-task evaluation summaries."""
+
 import os
 import torch
 import numpy as np
@@ -8,6 +10,7 @@ from sklearn.metrics import confusion_matrix, accuracy_score, r2_score, mean_squ
 from src.constants import TOPO_MAP_REV, COLOR_MAP_TOPO
 
 def save_loss_curve(train_hist, val_hist, save_path):
+    """Plot and save log-scale training and validation loss trajectories."""
     plt.figure(figsize=(7, 5))
     plt.plot(train_hist, label='Train Loss', color='royalblue')
     plt.plot(val_hist, label='Val Loss', color='orange')
@@ -22,6 +25,7 @@ def save_loss_curve(train_hist, val_hist, save_path):
     plt.close()
 
 def save_parity_plot(model, loader, save_path, device, title=r"Parity Plot", y_attr='y'):
+    """Render topology-stratified parity scatter plot and export per-topology MAPE statistics."""
     model.eval()
     all_preds_raw, all_trues_raw, all_topos = [], [], []
     
@@ -29,7 +33,7 @@ def save_parity_plot(model, loader, save_path, device, title=r"Parity Plot", y_a
         for batch in loader:
             batch = batch.to(device)
             out = model(batch)
-            # Handle MTL or special outputs if necessary, but here we assume single regressor output
+            # Extract primary regression tensor when the model returns a tuple.
             if isinstance(out, (tuple, list)):
                 preds = out[0].cpu().numpy()
             else:
@@ -85,7 +89,7 @@ def save_parity_plot(model, loader, save_path, device, title=r"Parity Plot", y_a
     df_mape = pd.DataFrame(mape_data)
     csv_out_path = os.path.join(os.path.dirname(save_path), "topology_mape_stats.csv")
     
-    # Append Overall row if not already present
+    # Merge with existing per-topology rows while excluding stale summary entries.
     if os.path.exists(csv_out_path):
         df_existing = pd.read_csv(csv_out_path)
         df_existing = df_existing[df_existing['Topology'] != 'Overall']
@@ -103,10 +107,10 @@ def save_parity_plot(model, loader, save_path, device, title=r"Parity Plot", y_a
     return total_mape
 
 def save_parity_plot_and_eval(model, loader, save_path, device, title=r"Parity Plot", y_attr='y'):
-    """
-    Draw parity plot with topology legend and append Overall stats to topology_mape_stats.csv.
-    Also draws the global (no-legend) parity plot in the same output folder.
-    Returns (total_mape, total_rmse, total_r2).
+    """Render topology-stratified and global parity plots and return overall test metrics.
+
+    Appends an overall summary row to ``topology_mape_stats.csv`` and saves a
+    companion legend-free global parity plot in the same output directory.
     """
     model.eval()
     all_preds_raw, all_trues_raw, all_topos = [], [], []
@@ -172,7 +176,7 @@ def save_parity_plot_and_eval(model, loader, save_path, device, title=r"Parity P
     total_r2 = r2_score(y_true, y_pred)
     total_rmse = np.sqrt(mean_squared_error(y_true, y_pred))
 
-    # Append Overall row to CSV
+    # Append overall summary metrics to the per-topology CSV table.
     overall_row = pd.DataFrame([{
         'Topology': 'Overall',
         'Samples': len(y_true),
@@ -196,7 +200,7 @@ def save_parity_plot_and_eval(model, loader, save_path, device, title=r"Parity P
     plt.savefig(save_path, bbox_inches='tight', dpi=200)
     plt.close()
 
-    # Draw global parity plot (no legend)
+    # Render companion parity plot without topology stratification.
     save_parity_plot_global(y_pred, y_true,
                             os.path.join(os.path.dirname(save_path), "parity_plot_global.png"),
                             title=title + " (Global)")
@@ -204,10 +208,14 @@ def save_parity_plot_and_eval(model, loader, save_path, device, title=r"Parity P
     return total_mape, total_rmse, total_r2
 
 def save_parity_plot_global(y_pred, y_true, save_path, title=r"$\chi N^*$ Prediction", xlim=None):
-    """Plot parity plot without topology legend (global-only view).
-    
+    """Render a global log-log parity scatter plot without topology stratification.
+
     Args:
-        xlim: Optional tuple (x_min, x_max) to fix x-axis range.
+        y_pred: Predicted values on the original physical scale.
+        y_true: Ground-truth values on the original physical scale.
+        save_path: Output image path.
+        title: Plot title string.
+        xlim: Optional ``(x_min, x_max)`` axis range override.
     """
     plt.rcParams['font.size'] = 11
     fig, ax = plt.subplots(figsize=(8.5, 7.5), dpi=150)
@@ -259,10 +267,11 @@ def save_parity_plot_global(y_pred, y_true, save_path, title=r"$\chi N^*$ Predic
     plt.close()
 
 def save_confusion_matrix(y_true, y_pred, save_path):
+    """Render and save a labeled confusion-matrix heatmap for topology classification."""
     cm = confusion_matrix(y_true, y_pred)
     plt.figure(figsize=(8, 6), dpi=150)
     labels = [TOPO_MAP_REV.get(i, str(i)) for i in range(len(np.unique(y_true)))]
-    # Use standard labels if 5 classes
+    # Apply canonical five-class topology names when all classes are present.
     if len(labels) == 5:
         labels = [TOPO_MAP_REV[i] for i in range(5)]
         
@@ -275,6 +284,7 @@ def save_confusion_matrix(y_true, y_pred, save_path):
     plt.close()
 
 def evaluate_and_plot_mtl(model, loader, device, result_root):
+    """Evaluate a four-head multi-task model and save parity and confusion-matrix plots."""
     model.eval()
     preds_chiN, trues_chiN = [], []
     preds_kstar, trues_kstar = [], []
@@ -312,7 +322,7 @@ def evaluate_and_plot_mtl(model, loader, device, result_root):
             trues_cls.extend(true_classes)
             all_topos.extend(true_classes)
                 
-            # Reconstruction evaluation
+            # Accumulate graph-reconstruction accuracy and feature MSE metrics.
             target_adj = batch.dense_adj.view(-1, 32, 32)
             target_F = batch.dense_F.view(-1, 32, 3)
             target_E = batch.dense_edge_attr.view(-1, 32, 32, 2)
@@ -323,7 +333,7 @@ def evaluate_and_plot_mtl(model, loader, device, result_root):
             total_rec_E_mse += criterion_reg(out_E, target_E).item() * batch.num_graphs
             total_graphs += batch.num_graphs
 
-    # Plot Regressions
+    # Export parity plots for critical Flory-Huggins and wavevector targets.
     y_pred_chiN = 10 ** np.vstack(preds_chiN).flatten()
     y_true_chiN = 10 ** np.vstack(trues_chiN).flatten()
     save_parity_plot_data(y_true_chiN, y_pred_chiN, np.array(all_topos), 
@@ -334,11 +344,11 @@ def evaluate_and_plot_mtl(model, loader, device, result_root):
     save_parity_plot_data(y_true_kstar, y_pred_kstar, np.array(all_topos), 
                          os.path.join(result_root, "parity_plot_kstar.png"), "k*")
     
-    # Plot Classification
+    # Export topology classification confusion matrix.
     cls_acc = accuracy_score(trues_cls, preds_cls) * 100
     save_confusion_matrix(trues_cls, preds_cls, os.path.join(result_root, "confusion_matrix_cls.png"))
     
-    # Report
+    # Compute sample-averaged graph-reconstruction metrics.
     rec_A_acc = (total_rec_A_acc / total_graphs) * 100
     rec_F_mse = total_rec_F_mse / total_graphs
     rec_E_mse = total_rec_E_mse / total_graphs
@@ -357,6 +367,7 @@ def evaluate_and_plot_mtl(model, loader, device, result_root):
     }
 
 def evaluate_and_plot_dual(model, loader, device, result_root):
+    """Evaluate a dual-regression model and save parity plots for chiN* and k*."""
     model.eval()
     preds_chiN, trues_chiN = [], []
     preds_kstar, trues_kstar = [], []
@@ -392,6 +403,7 @@ def evaluate_and_plot_dual(model, loader, device, result_root):
     }
 
 def evaluate_and_plot_chiN_recon(model, loader, device, result_root):
+    """Evaluate a joint chiN* regression and graph-reconstruction model."""
     model.eval()
     preds_chiN, trues_chiN = [], []
     all_topos = []
@@ -433,6 +445,7 @@ def evaluate_and_plot_chiN_recon(model, loader, device, result_root):
     }
 
 def evaluate_and_plot_k_recon(model, loader, device, result_root):
+    """Evaluate a joint k* regression and graph-reconstruction model."""
     model.eval()
     preds_kstar, trues_kstar = [], []
     all_topos = []
@@ -474,6 +487,7 @@ def evaluate_and_plot_k_recon(model, loader, device, result_root):
     }
 
 def evaluate_and_plot_chiN_cls(model, loader, device, result_root):
+    """Evaluate a joint chiN* regression and topology-classification model."""
     model.eval()
     preds_chiN, trues_chiN = [], []
     preds_cls, trues_cls = [], []
@@ -500,7 +514,7 @@ def evaluate_and_plot_chiN_cls(model, loader, device, result_root):
                          
     from sklearn.metrics import accuracy_score
     cls_acc = accuracy_score(trues_cls, preds_cls) * 100
-    from .viz_utils import save_confusion_matrix # or since this is viz_utils, just call it directly
+    from .viz_utils import save_confusion_matrix
     save_confusion_matrix(trues_cls, preds_cls, os.path.join(result_root, "confusion_matrix_cls.png"))
     
     return {
@@ -509,6 +523,7 @@ def evaluate_and_plot_chiN_cls(model, loader, device, result_root):
     }
 
 def evaluate_and_plot_k_cls(model, loader, device, result_root):
+    """Evaluate a joint k* regression and topology-classification model."""
     model.eval()
     preds_kstar, trues_kstar = [], []
     preds_cls, trues_cls = [], []
@@ -543,6 +558,7 @@ def evaluate_and_plot_k_cls(model, loader, device, result_root):
     }
 
 def evaluate_and_plot_dual_recon(model, loader, device, result_root):
+    """Evaluate a dual-regression and graph-reconstruction model."""
     model.eval()
     preds_chiN, trues_chiN = [], []
     preds_kstar, trues_kstar = [], []
@@ -594,6 +610,7 @@ def evaluate_and_plot_dual_recon(model, loader, device, result_root):
     }
 
 def evaluate_and_plot_dual_cls(model, loader, device, result_root):
+    """Evaluate a dual-regression and topology-classification model."""
     model.eval()
     preds_chiN, trues_chiN = [], []
     preds_kstar, trues_kstar = [], []
@@ -638,9 +655,11 @@ def evaluate_and_plot_dual_cls(model, loader, device, result_root):
     }
 
 def save_parity_plot_data(y_true, y_pred, all_topos, save_path, label_name):
+    """Render a topology-stratified parity plot from precomputed prediction arrays."""
     return _plot_generic_parity(y_true, y_pred, all_topos, save_path, title=f"Parity Plot for {label_name}")
 
 def _plot_generic_parity(y_true, y_pred, all_topos, save_path, title):
+    """Plot log-log parity scatter by topology and write companion CSV metrics."""
     mape_data = []
     fig, ax = plt.subplots(figsize=(10, 7), dpi=100)
     unique_topos = np.unique(all_topos)

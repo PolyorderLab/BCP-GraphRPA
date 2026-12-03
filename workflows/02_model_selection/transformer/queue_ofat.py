@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wait for active MLP/GNN GPU hyperparameter studies, then run Transformer OFAT."""
+"""Wait for active MLP or GNN validation jobs to finish before launching the Transformer pipeline."""
 
 import os
 import subprocess
@@ -20,6 +20,7 @@ BLOCKERS = (
 
 
 def blocking_processes():
+    """List active process IDs matching concurrent MLP or GNN hyperparameter searches."""
     proc_root = Path("/proc")
     if not proc_root.is_dir():
         return []
@@ -39,6 +40,7 @@ def blocking_processes():
 
 
 def main():
+    """Poll for active GPU jobs and launch the Transformer selection pipeline once clear."""
     while True:
         blockers = blocking_processes()
         if not blockers:

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Compute the mathematically de-duplicated polymer-graph descriptor set.
+"""Compute the 35 deduplicated topological and compositional polymer descriptors.
 
-Input edge attributes have two columns: ``[block_fraction, block_type]``, where
-block_type is 1/A for an A block and 0/B for a B block.  The public API accepts
-either (2, E) or (E, 2) ``edge_index`` arrays.  The CLI reads the project's YML
-records and writes one CSV row per polymer.
+Accept two-column edge attributes ``[block_fraction, block_type]`` (where
+block_type encodes A vs. B blocks) and ``edge_index`` arrays of shape ``(2, E)``
+or ``(E, 2)``. Provide both a Python API and a CLI for YAML polymer records.
 """
 
 from __future__ import annotations
@@ -31,6 +30,7 @@ DESCRIPTOR_NAMES = (
 
 
 def _as_2xe(edge_index: np.ndarray) -> np.ndarray:
+    """Normalize an edge index array to shape (2, E)."""
     edge_index = np.asarray(edge_index)
     if edge_index.ndim != 2:
         raise ValueError("edge_index must be a 2-D array")
@@ -42,6 +42,7 @@ def _as_2xe(edge_index: np.ndarray) -> np.ndarray:
 
 
 def _build_graph(edge_index, edge_attr):
+    """Construct an undirected NetworkX polymer graph with block fractions and types."""
     edges = _as_2xe(edge_index)
     attrs = np.asarray(edge_attr, dtype=float)
     if attrs.ndim != 2:
@@ -59,7 +60,7 @@ def _build_graph(edge_index, edge_attr):
         if u == v:
             continue
         key = (u, v) if u < v else (v, u)
-        if key in fractions:  # input may contain both directed copies
+        if key in fractions:  # Skip duplicate undirected edges when both directions are provided.
             continue
         graph.add_edge(*key)
         fractions[key] = max(float(attrs[col, 0]), 0.0)
@@ -68,15 +69,18 @@ def _build_graph(edge_index, edge_attr):
 
 
 def _safe_assortativity(graph: nx.Graph) -> float:
+    """Compute degree assortativity, returning 0.0 when undefined."""
     value = nx.degree_assortativity_coefficient(graph)
     return float(value) if np.isfinite(value) else 0.0
 
 
 def _edge_key(u: int, v: int) -> Tuple[int, int]:
+    """Return a canonical undirected edge tuple with ordered node indices."""
     return (u, v) if u < v else (v, u)
 
 
 def _interfaces(graph, types):
+    """Identify junction nodes incident to both A and B blocks."""
     return [
         node for node in graph.nodes
         if {types[_edge_key(node, nb)] for nb in graph.neighbors(node)} == {"A", "B"}
@@ -84,7 +88,7 @@ def _interfaces(graph, types):
 
 
 def _arm_edges(graph: nx.Graph):
-    """Return leaf-to-first-branch arms, as in the original 24-descriptor code."""
+    """Extract edge paths from each leaf node to its nearest branch junction."""
     arms = []
     for leaf in (node for node, degree in graph.degree if degree == 1):
         previous, node, path = None, leaf, [leaf]
@@ -100,6 +104,7 @@ def _arm_edges(graph: nx.Graph):
 
 
 def _tau_mean(graph, fractions, types) -> float:
+    """Compute mean branch compositional asymmetry across non-leaf nodes."""
     values = []
     for node, degree in graph.degree:
         if degree < 2:
@@ -124,7 +129,7 @@ def _tau_mean(graph, fractions, types) -> float:
 
 
 def compute_descriptors(edge_index, edge_attr) -> Dict[str, float]:
-    """Return the 35 de-duplicated descriptors for one connected polymer graph."""
+    """Compute all 35 deduplicated descriptors for a connected polymer graph."""
     graph, fractions, types = _build_graph(edge_index, edge_attr)
     if graph.number_of_nodes() == 0:
         return {name: 0.0 for name in DESCRIPTOR_NAMES}
@@ -142,7 +147,7 @@ def compute_descriptors(edge_index, edge_attr) -> Dict[str, float]:
     closeness = np.array(list(nx.closeness_centrality(graph).values()), dtype=float)
     interfaces = _interfaces(graph, types)
 
-    # Composition and local A/B-interface quantities.
+    # Compute composition and local A/B-interface descriptors.
     f_a = sum(fractions[key] for key, block_type in types.items() if block_type == "A")
     jab = mab = 0.0
     isc_terms, isc_weights = [], []
@@ -156,7 +161,7 @@ def compute_descriptors(edge_index, edge_attr) -> Dict[str, float]:
                    if types[_edge_key(node, nb)] == "B"]
         jab += 1.0
         mab += len(a_edges) * len(b_edges)
-        # Definition in the supplied txt: every local A/B edge pair, weighted f_a*f_b.
+        # Weight each local A/B block pair at an interface by the product of block fractions.
         for a_edge in a_edges:
             for b_edge in b_edges:
                 fa, fb = fractions[a_edge], fractions[b_edge]
@@ -164,7 +169,7 @@ def compute_descriptors(edge_index, edge_attr) -> Dict[str, float]:
                 if weight > 0:
                     isc_terms.append(abs(np.log(fa / fb)))
                     isc_weights.append(weight)
-        # IR retains the original MLP descriptor definition.
+        # Weight interface radial distance from the graph center by local maximum block fractions.
         local_weight = (max(fractions[e] for e in a_edges) + max(fractions[e] for e in b_edges)) / 2.0
         ir_numerator += local_weight * center_distances[node]
         ir_denominator += local_weight
@@ -194,7 +199,7 @@ def compute_descriptors(edge_index, edge_attr) -> Dict[str, float]:
     )
 
     adjacency = nx.to_numpy_array(graph, dtype=float)
-    # L = D - A; its largest eigenvalue is desired, not that of -A.
+    # Compute the combinatorial graph Laplacian L = D - A and its largest eigenvalue.
     laplacian = np.diag(adjacency.sum(axis=1)) - adjacency
     laplacian_largest = float(np.linalg.eigvalsh(laplacian)[-1])
     adjacency_eigs = np.sort(np.linalg.eigvalsh(adjacency))[::-1]
@@ -228,6 +233,7 @@ def compute_descriptors(edge_index, edge_attr) -> Dict[str, float]:
 
 
 def _from_yml(path: Path):
+    """Load a polymer YAML record and compute its descriptor dictionary."""
     with path.open(encoding="utf-8") as handle:
         blocks = yaml.safe_load(handle)["system"]["components"][0]["blocks"]
     node_ids = {node for block in blocks for node in block["ends"]}
@@ -238,6 +244,7 @@ def _from_yml(path: Path):
 
 
 def main():
+    """Extract polymer descriptors from a directory of YAML files into a CSV table."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input_dir", type=Path, help="directory containing polymer .yml records")
     parser.add_argument("output_csv", type=Path, help="destination CSV")

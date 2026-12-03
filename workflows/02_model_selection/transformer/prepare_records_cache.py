@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parse the frozen 100k YML corpus once for reuse by all training runs."""
+"""Parse and serialize the 100k polymer YAML corpus into a binary cache."""
 
 import hashlib
 import json
@@ -24,12 +24,14 @@ from baseline_common import load_yml_records  # noqa: E402
 
 
 def names_sha256(records):
+    """Compute the SHA-256 digest of ordered record base names."""
     return hashlib.sha256(
         "\n".join(record["base_name"] for record in records).encode("utf-8")
     ).hexdigest()
 
 
 def main():
+    """Load 100k polymer YAML records and write the serialized cache and metadata."""
     records = load_yml_records(DATA_DIR, "chiN")
     if len(records) != 100000:
         raise RuntimeError(f"Expected 100000 records, found {len(records)}")

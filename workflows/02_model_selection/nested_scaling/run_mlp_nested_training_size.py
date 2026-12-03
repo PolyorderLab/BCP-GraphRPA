@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run strict nested 8k--72k MLP fits inside the frozen 80k train fold."""
+"""Train the selected descriptor MLP across nested training subsets from 8,000 to 72,000 samples."""
 from __future__ import annotations
 
 import argparse

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate the five frozen joint-selected MLPs on independent seed43 data."""
+"""Evaluate frozen descriptor-MLP checkpoints and summarize in-domain test metrics."""
 from __future__ import annotations
 
 import json

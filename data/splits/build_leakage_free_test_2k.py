@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a block-balanced 2k test set with no MAT-content overlap with training."""
+"""Sample a block-balanced 2k test set disjoint from training and exclusion directories."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from pathlib import Path
 
 
 def digest(path: Path) -> str:
+    """Compute a 20-byte BLAKE2b hexadecimal digest for a file."""
     hasher = hashlib.blake2b(digest_size=20)
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -24,6 +25,7 @@ def digest(path: Path) -> str:
 
 
 def main() -> None:
+    """Validate input pools, filter content duplicates, and export the sampled 2k test set."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--train-dir', type=Path, required=True)
     parser.add_argument('--pool-dir', type=Path, required=True)

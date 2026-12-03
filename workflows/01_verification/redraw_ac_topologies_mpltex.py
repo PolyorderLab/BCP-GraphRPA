@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Redraw the Figure 2 a/c topology panels in the TAPD paper style."""
+"""Render representative in-domain and out-of-distribution copolymer topologies."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from src.plotting.paper_style import (  # noqa: E402
 )
 
 
-# Preserve the six training topologies used in the existing a panel.
+# List representative in-domain training sample identifiers.
 TRAIN_SAMPLES = [
     "3blocks_sample_27020",
     "3blocks_sample_01839",
@@ -39,7 +39,7 @@ TRAIN_SAMPLES = [
     "5blocks_sample_04529",
 ]
 
-# Preserve the five representative OOD samples selected for the existing c panel.
+# List representative out-of-distribution sample identifiers.
 OOD_SAMPLES = [
     "6blocks_sample_00137",
     "7blocks_sample_00203",
@@ -50,11 +50,13 @@ OOD_SAMPLES = [
 
 
 def load_blocks(directory: Path, stem: str) -> list[dict]:
+    """Load the copolymer block specification list from a sample YAML file."""
     with (directory / f"{stem}.yml").open(encoding="utf-8") as handle:
         return yaml.safe_load(handle)["system"]["components"][0]["blocks"]
 
 
 def graph_layout(blocks: list[dict]) -> dict[str, tuple[float, float]]:
+    """Compute a centered, principal-axis-aligned Kamada-Kawai node layout."""
     graph = nx.Graph()
     graph.add_edges_from(tuple(block["ends"]) for block in blocks)
     raw = nx.kamada_kawai_layout(graph, weight=None)
@@ -72,7 +74,7 @@ def graph_layout(blocks: list[dict]) -> dict[str, tuple[float, float]]:
 
 
 def reference_a_layout(blocks: list[dict]) -> dict[str, tuple[float, float]]:
-    """Reproduce the deterministic tree layout used by the original a images."""
+    """Compute a deterministic radial tree layout anchored at the highest-degree node."""
     adjacency: dict[str, list[str]] = {}
     for block in blocks:
         n1, n2 = block["ends"]
@@ -82,6 +84,7 @@ def reference_a_layout(blocks: list[dict]) -> dict[str, tuple[float, float]]:
     positions: dict[str, tuple[float, float]] = {root: (0.0, 0.0)}
 
     def walk(node: str, parent: str | None, start: float, end: float, depth: int) -> None:
+        """Assign radial coordinates recursively across child subtrees."""
         children = [child for child in adjacency[node] if child != parent]
         if not children:
             return
@@ -122,8 +125,8 @@ def draw_chain(
     *,
     reference_a: bool = False,
 ) -> None:
-    # Small alternating bends reproduce the smooth, hand-drawn reference while
-    # retaining the exact graph connectivity and A/B identity of every block.
+    """Render curved A/B block segments without junction markers on an axis-free canvas."""
+    # Apply gentle alternating curvature to distinguish connected blocks visually.
     edges = []
     for index, block in enumerate(blocks):
         curvature = 0.16 if reference_a else 0.075 * (-1.0 if index % 2 else 1.0)
@@ -133,8 +136,7 @@ def draw_chain(
     patch_start = len(ax.patches)
     draw_topology(ax, positions, edges)
 
-    # The supplied reference is line-only: retain rounded paths, omit all nodes,
-    # and use the requested 5.8 pt line rather than the helper's standalone scale.
+    # Use uniform 5.8 pt strokes and remove junction scatter markers.
     for patch in ax.patches[patch_start:]:
         patch.set_linewidth(5.8)
     for collection in list(ax.collections[collection_start:]):
@@ -145,6 +147,7 @@ def draw_chain(
 
 
 def add_grid_axes(fig, panel_bottom: float) -> list:
+    """Create a two-by-three grid of subplot axes at the given vertical offset."""
     panel_left, panel_width, panel_height = 0.10, 0.865, 0.427
     gap_x, gap_y = 0.018, 0.035
     cell_width = (panel_width - 2 * gap_x) / 3
@@ -159,6 +162,7 @@ def add_grid_axes(fig, panel_bottom: float) -> list:
 
 
 def main() -> None:
+    """Parse CLI arguments and export the two-panel topology schematic figure."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--train-dir", type=Path, default=TRAIN_DATA)
     parser.add_argument("--ood-dir", type=Path, default=OOD_DATA)
@@ -166,7 +170,7 @@ def main() -> None:
     args = parser.parse_args()
 
     configure_paper_style()
-    # Exactly match the current b/d canvas: 12 x 16.2 in at 600 dpi = 7200 x 9720 px.
+    # Match the companion distribution-panel canvas dimensions (12.0 x 16.2 in at 600 dpi).
     fig = plt.figure(figsize=(12.0, 16.2), facecolor="white")
     axes_a = add_grid_axes(fig, panel_bottom=0.553)
     axes_c = add_grid_axes(fig, panel_bottom=0.100)
@@ -179,7 +183,7 @@ def main() -> None:
         blocks = load_blocks(args.ood_dir, stem)
         draw_chain(ax, blocks, graph_layout(blocks))
 
-    # The sixth c-panel cell is intentionally reserved for the sole A/B legend.
+    # Reserve the bottom-right subplot cell for the shared A/B block legend.
     legend_ax = axes_c[5]
     legend_ax.axis("off")
     handles = [

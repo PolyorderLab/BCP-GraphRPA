@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run five-method, five-seed k* label-budget experiments on available GPUs."""
+"""Schedule five-method, five-seed k* limited-label learning-curve runs across GPUs."""
 
 from __future__ import annotations
 

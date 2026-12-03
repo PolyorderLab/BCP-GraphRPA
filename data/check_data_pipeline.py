@@ -1,4 +1,5 @@
-"""Run small sampling and loader checks using the bundled example data."""
+"""Verify dataset pool splitting, leakage exclusion, and MAT/YAML loading on example data."""
+
 import os
 from pathlib import Path
 import subprocess
@@ -11,6 +12,7 @@ from src.data_utils import load_and_process_dataset
 import numpy as np
 
 def run(script, *args):
+    """Invoke a dataset split script in an isolated UTF-8 subprocess."""
     subprocess.run([sys.executable, str(ROOT / 'data/splits' / script), *map(str, args)],
                    check=True, capture_output=True, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
 

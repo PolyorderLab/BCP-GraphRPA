@@ -1,4 +1,5 @@
-"""Evaluate the frozen validation-selected MLP checkpoints on the sealed 2k test set."""
+#!/usr/bin/env python3
+"""Evaluate frozen validation-selected MLP checkpoints on the held-out 2k test set."""
 
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ from analyze_descriptors import extract_split  # noqa: E402
 
 
 def metrics(y_true_log, y_pred_log):
+    """Compute original-scale and log10-scale test regression metrics."""
     y_true, y_pred = 10.0**y_true_log, 10.0**y_pred_log
     rel = np.abs(y_pred - y_true) / np.clip(np.abs(y_true), 1e-12, None) * 100.0
     return {
@@ -46,6 +48,7 @@ def metrics(y_true_log, y_pred_log):
 
 
 def main():
+    """Run held-out test evaluation across five seeds and export summary metrics."""
     EVAL_DIR.mkdir(parents=True, exist_ok=True)
     if not TEST_CSV.exists():
         test = extract_split(TEST_DIR, "test", workers=8, limit=None)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inference-only seed43 evaluation for the five frozen C2 nested-80k models."""
+"""Evaluate frozen five-layer GNN checkpoints on the independent in-domain test set."""
 
 from __future__ import annotations
 

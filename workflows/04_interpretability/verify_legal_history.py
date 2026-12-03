@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the two archived legal-growth-history experiments."""
+"""Verify row counts and summary metrics for tree-growth-history experiments."""
 from __future__ import annotations
 
 import csv

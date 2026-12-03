@@ -1,3 +1,5 @@
+"""Provide dataset split persistence and single-task PyTorch Geometric training utilities."""
+
 import os
 import torch
 import torch.nn as nn
@@ -8,16 +10,18 @@ from torch.utils.data import Subset
 from torch_geometric.loader import DataLoader
 
 def get_splits(dataset, data_dir, random_state=42, train_ratio=0.8, n_train=8000, n_val=2000):
-    """
-    Load or create a fixed train/validation index split.
+    """Load or create a fixed train/validation index split.
 
     Args:
-        dataset: Full dataset object.
-        data_dir: Data directory (used to locate the shared split file).
-        random_state: Random seed for splitting.
-        train_ratio: Training split ratio (default 0.8, kept for compatibility).
-        n_train: Training set size (default 8000, i.e., 80% of 10k).
-        n_val: Validation set size (default 2000, i.e., 20% of 10k).
+        dataset: Full PyTorch dataset instance.
+        data_dir: Dataset directory used to locate the shared split file.
+        random_state: Random seed for reproducible index splitting.
+        train_ratio: Nominal training split ratio retained for API compatibility.
+        n_train: Expected number of training samples.
+        n_val: Expected number of validation samples.
+
+    Returns:
+        Tuple of ``(train_subset, val_subset, None)``.
     """
     split_info_path = os.path.join(os.path.dirname(data_dir), "fixed_dataset_splits_shared.pt")
 
@@ -38,6 +42,8 @@ def get_splits(dataset, data_dir, random_state=42, train_ratio=0.8, n_train=8000
     return Subset(dataset, train_idx), Subset(dataset, val_idx), None
 
 class Trainer:
+    """Manage training, validation, learning-rate scheduling, and checkpointing."""
+
     def __init__(self, model, optimizer, criterion, device, scheduler=None, save_path="best_model.pth"):
         self.model = model
         self.optimizer = optimizer
@@ -50,13 +56,14 @@ class Trainer:
         self.val_hist = []
 
     def train_epoch(self, loader):
+        """Run one training epoch and return the sample-averaged loss."""
         self.model.train()
         total_loss = 0
         for batch in loader:
             batch = batch.to(self.device)
             self.optimizer.zero_grad()
             out = self.model(batch)
-            # Basic regressor assumes y
+            # Compute regression loss against scalar graph target.
             loss = self.criterion(out, batch.y)
             loss.backward()
             self.optimizer.step()
@@ -64,6 +71,7 @@ class Trainer:
         return total_loss / len(loader.dataset)
 
     def validate(self, loader):
+        """Evaluate the model on a validation loader and return the sample-averaged loss."""
         self.model.eval()
         total_loss = 0
         with torch.no_grad():
@@ -75,6 +83,7 @@ class Trainer:
         return total_loss / len(loader.dataset)
 
     def fit(self, train_loader, val_loader, epochs=200):
+        """Train for the specified number of epochs and save the best validation checkpoint."""
         for epoch in tqdm(range(1, epochs + 1), desc="Training"):
             avg_t_loss = self.train_epoch(train_loader)
             avg_v_loss = self.validate(val_loader)

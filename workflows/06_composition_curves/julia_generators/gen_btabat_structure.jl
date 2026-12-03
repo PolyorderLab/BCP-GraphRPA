@@ -1,3 +1,5 @@
+# Render the (BT)AB(AT) benchmark copolymer topology schematic with PolymerArchitectureMakie.
+
 using Pkg
 REPO_ROOT = normpath(joinpath(@__DIR__, "..", "..", ".."))
 Pkg.activate(get(ENV, "TAPD_JULIA_PROJECT", joinpath(REPO_ROOT, "data", "generation", "rpa")))

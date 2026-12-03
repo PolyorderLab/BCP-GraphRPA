@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify checkpoint loading, a mini-batch forward pass, and one short epoch."""
+"""Verify checkpoint loading, mini-batch inference, and single-epoch training."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from src.train_utils import Trainer
 
 
 def main() -> None:
+    """Run bundle verification checks and write summary diagnostics to JSON."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=202602, choices=range(202601, 202606))

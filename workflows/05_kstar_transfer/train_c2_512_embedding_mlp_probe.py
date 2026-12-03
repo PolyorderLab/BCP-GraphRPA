@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Frozen C2-512 embedding probe for leakage-free k* transfer evaluation."""
+"""Train an MLP regression probe on frozen width-512 GNN embeddings for k* prediction."""
 from __future__ import annotations
 
 import argparse, csv, json, os, random, sys

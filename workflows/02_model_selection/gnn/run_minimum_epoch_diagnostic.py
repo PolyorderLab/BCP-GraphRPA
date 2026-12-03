@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rerun six failed nested-size cells with minimum_epochs=120."""
+"""Rerun six early-stopped nested-scaling GNN runs with a 120-epoch minimum training floor."""
 from __future__ import annotations
 
 import argparse

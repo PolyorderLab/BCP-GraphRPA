@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Measure C2 final-checkpoint sensitivity to graph-node relabeling.
+"""Measure frozen GNN prediction sensitivity to arbitrary node-slot permutations.
 
-For each graph, a relabeling is a permutation ``new_node -> old_node``.  Node
-rows are reordered accordingly and every edge endpoint is mapped with the
-inverse permutation, so topology, node attributes, edge attributes, and target
-are all unchanged.  The virtual node is added only afterwards by the exact
-production wrapper.
+Applies random permutations across all 32 pre-virtual-node graph slots while
+mapping edge endpoints with the inverse permutation, preserving graph topology
+and edge attributes prior to virtual-node wrapping.
 """
 
 from __future__ import annotations
@@ -58,7 +56,7 @@ def source_data() -> list:
 
 
 def relabel_graph(data, rng: np.random.Generator):
-    """Return an isomorphic graph with randomly reassigned actual node IDs."""
+    """Return an isomorphic graph with randomly permuted node slot indices."""
     out = data.clone()
     num_nodes = int(data.x.size(0))
     new_to_old = torch.as_tensor(rng.permutation(num_nodes), dtype=torch.long)
@@ -81,7 +79,7 @@ def predict(model, dataset, device: torch.device, batch_size: int) -> np.ndarray
 
 def summarize_delta(base_log: np.ndarray, relabeled_log: np.ndarray) -> dict[str, float]:
     delta_log = relabeled_log - base_log
-    # This is |relabeled prediction - original prediction| / original prediction.
+    # Compute absolute relative prediction change from the log10 difference.
     relative_percent = np.abs(np.power(10.0, delta_log) - 1.0) * 100.0
     return {
         "mean_abs_delta_log10": float(np.mean(np.abs(delta_log))),

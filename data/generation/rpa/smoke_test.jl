@@ -1,3 +1,5 @@
+# Verify Debye scattering functions and analytical symmetric-diblock spinodal limits.
+
 using Test
 include("ExtractedPolyorderRPA.jl")
 using .ExtractedPolyorderRPA: RPA

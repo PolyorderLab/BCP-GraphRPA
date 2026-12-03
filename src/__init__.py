@@ -1,3 +1,5 @@
+"""Expose shared constants, dataset loaders, training loops, and plotting utilities."""
+
 from .constants import TOPO_MAP, TOPO_MAP_REV, COLOR_MAP_TOPO
 from .data_utils import load_and_process_dataset
 from .train_utils import get_splits, Trainer

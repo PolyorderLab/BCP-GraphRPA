@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the final C2 GNN on block-stratified strict nested training subsets."""
+"""Train and evaluate the selected virtual-node GNN (C2) across block-stratified nested training subsets."""
 from __future__ import annotations
 
 import argparse

@@ -1,3 +1,5 @@
+"""Define block-count topology indices and plotting color mappings."""
+
 TOPO_MAP = {
     "Random_2blocks": 0,
     "Random_3blocks": 1,

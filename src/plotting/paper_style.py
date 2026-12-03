@@ -1,4 +1,4 @@
-"""Fixed publication style for TAPD figures; requires mpltex + Matplotlib."""
+"""Configure publication figure styles and molecular topology rendering utilities."""
 
 from pathlib import Path
 
@@ -8,7 +8,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import FancyArrowPatch
 from matplotlib.ticker import AutoMinorLocator, MultipleLocator
 
-# Keep these semantic names stable across all paper figures.
+# Maintain stable semantic color keys across all manuscript figures.
 COLORS = {
     "orange": "#E87817",
     "teal": "#18B89C",
@@ -18,14 +18,13 @@ COLORS = {
     "red": "#DF5A5A",
     "amber": "#FF9A3D",
     "black": "#222222",
-    # Fixed semantic colors for single-series parity plots and their
-    # relative-error probability-density inset.
+    # Define fixed semantic colors for parity plots and relative-error density insets.
     "parity_blue": "#0F4D92",
     "density_green": "#1F7A4A",
     "mean_orange": "#C95F00",
 }
 
-# Palette and geometry for all topology/molecular-architecture schematics.
+# Define color palette and geometry constants for molecular topology schematics.
 TOPOLOGY_COLORS = {"A": "#1045FF", "B": "#FF7900", "junction": "#A94700"}
 TOPOLOGY_LINEWIDTH = 7.0
 TOPOLOGY_NODE_SIZE = 120
@@ -34,8 +33,8 @@ TOPOLOGY_LEGEND_SIZE = 40
 
 
 def configure_paper_style() -> None:
-    """Load mpltex and apply the non-negotiable paper-wide rcParams."""
-    # mpltex is intentionally an explicit dependency of every plot using this skill.
+    """Load mpltex and apply publication-wide Matplotlib style parameters."""
+    # Import mpltex explicitly to initialize base publication typography.
     import mpltex  # noqa: F401
 
     mpl.rcParams.update({
@@ -46,8 +45,7 @@ def configure_paper_style() -> None:
         "font.family": "STIXGeneral",
         "mathtext.fontset": "stix",
         "axes.linewidth": 2.6,
-        # mpltex or a previously active style may hide the top/right spines.
-        # Publication axes in TAPD always require an explicit four-sided frame.
+        # Enforce a visible four-sided axis frame regardless of prior style state.
         "axes.spines.left": True,
         "axes.spines.right": True,
         "axes.spines.bottom": True,
@@ -79,7 +77,7 @@ def configure_paper_style() -> None:
 
 
 def style_axis(ax) -> None:
-    """Style one main or inset axis, including log axes after their scale is set."""
+    """Apply publication spine and inward tick styling to a main or inset axis."""
     ax.minorticks_on()
     for spine in ax.spines.values():
         spine.set_visible(True)
@@ -92,7 +90,7 @@ def style_axis(ax) -> None:
 
 
 def style_distribution_axis(ax) -> None:
-    """Use the lighter, sparse-tick frame for compact violin/distribution plots."""
+    """Apply compact frame and midpoint minor-tick styling to distribution axes."""
     for spine in ax.spines.values():
         spine.set_visible(True)
         spine.set_color("#000000")
@@ -101,19 +99,18 @@ def style_distribution_axis(ax) -> None:
                    length=8, width=1.6, colors="#000000")
     ax.tick_params(which="minor", direction="in", top=True, right=True,
                    length=4, width=1.0, colors="#000000")
-    # Categorical positions are integer-spaced; 0.5 gives exactly one minor
-    # tick between neighbours. Linear y axes likewise get one midpoint tick.
+    # Place single midpoint minor ticks between integer categories and major y ticks.
     ax.xaxis.set_minor_locator(MultipleLocator(0.5))
     ax.yaxis.set_minor_locator(AutoMinorLocator(2))
 
 
 def save_dual(fig, output_stem: str | Path, *, tight: bool = True) -> tuple[Path, Path]:
-    """Save publication PNG (600 dpi) and text-preserving SVG.
+    """Export a figure as both 600 dpi PNG and editable-text SVG.
 
-    Use ``tight=False`` for square parity plots so their exported canvas stays square.
+    Pass ``tight=False`` for square parity plots to preserve an exact square canvas.
     """
     for index, ax in enumerate(fig.axes):
-        # Axis-free topology schematics are the only intentional exception.
+        # Skip spine validation for axis-free molecular topology schematics.
         if not ax.axison:
             continue
         hidden = [name for name, spine in ax.spines.items() if not spine.get_visible()]
@@ -136,21 +133,21 @@ def save_dual(fig, output_stem: str | Path, *, tight: bool = True) -> tuple[Path
 
 
 def new_topology_figure():
-    """Create the fixed blank canvas for one centered topology schematic."""
+    """Create a centered axis-free canvas for rendering a molecular topology schematic."""
     configure_paper_style()
     fig, ax = plt.subplots(figsize=(9.6, 7.47), facecolor="white")
     ax.set(xlim=(-1.15, 1.15), ylim=(-0.85, 0.85), aspect="equal")
     ax.axis("off")
-    # Keep the title and legend bands unoccupied by the topology itself.
+    # Reserve upper and lower margins for the formula title and block legend.
     fig.subplots_adjust(left=0.08, right=0.92, bottom=0.17, top=0.84)
     return fig, ax
 
 
 def draw_topology(ax, positions: dict, edges) -> None:
-    """Draw A/B block edges and junction nodes.
+    """Draw A/B copolymer block edges and junction nodes on a schematic axis.
 
-    Each edge is `(start, end, block_type, curvature)`; curvature may be 0.
-    `positions` maps node identifiers to `(x, y)` tuples.
+    Each edge tuple specifies ``(start, end, block_type, curvature)``, and
+    ``positions`` maps node identifiers to ``(x, y)`` coordinates.
     """
     for start, end, block_type, curvature in edges:
         if block_type not in {"A", "B"}:
@@ -168,13 +165,13 @@ def draw_topology(ax, positions: dict, edges) -> None:
 
 
 def add_topology_title(fig, title: str) -> None:
-    """Add one centered STIX topology formula/title in the reserved upper band."""
+    """Render a centered STIX formula title in the upper figure margin."""
     fig.text(0.5, 0.93, title, ha="center", va="center", fontsize=TOPOLOGY_TITLE_SIZE,
              color="#000000")
 
 
 def add_topology_legend(fig) -> None:
-    """Add the fixed centered A/B block legend in the reserved lower band."""
+    """Render a centered two-column A/B block legend in the lower figure margin."""
     handles = [
         Line2D([0], [0], color=TOPOLOGY_COLORS["A"], lw=TOPOLOGY_LINEWIDTH,
                solid_capstyle="butt", label="A block"),

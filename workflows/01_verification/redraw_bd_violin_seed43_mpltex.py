@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Redraw only panels b/d; panels a/c remain untouched in the master artwork."""
+"""Render in-domain and out-of-distribution spinodal response violin plots."""
 
 from __future__ import annotations
 
@@ -32,11 +32,12 @@ TEST_TABLE = RESPONSES_DIR / "validation_seed43_2k_response_data.csv"
 OOD_MANIFEST = RESPONSES_DIR / "ood_6to10blocks_response_manifest.csv"
 OUT_STEM = FIGURES_DIR / "bd_response_distributions"
 
-# Preserve the reference palette exactly.
+# Define dataset series colors for training, in-domain test, and OOD test splits.
 TRAIN_COLOR, TEST_COLOR, OOD_COLOR = "#4C78A8", "#F58518", "#54A24B"
 
 
 def load_test(path: Path = TEST_TABLE) -> pd.DataFrame:
+    """Load the 2,000-sample Seed-43 held-out test response table."""
     frame = pd.read_csv(path, usecols=["n_blocks", "log10_chiN_star"])
     frame["dataset"] = "Test"
     if len(frame) != 2000:
@@ -52,6 +53,7 @@ def draw(
     split: bool,
     ylim: tuple[float, float],
 ) -> None:
+    """Render block-stratified log10(chiN*) violin distributions on the target axis."""
     labels = [f"{n} blocks" for n in blocks]
     frame = frame.copy()
     frame["block_label"] = pd.Categorical(
@@ -67,11 +69,10 @@ def draw(
     ax.set_yticks(np.arange(1.0, 3.01, 0.5))
     ax.yaxis.set_minor_locator(MultipleLocator(0.25))
     ax.set_ylabel(r"$\log_{10}(\chi N^*)$", fontsize=30)
-    # Matplotlib expresses box aspect as height / width: 2 / 3 gives 3:2.
+    # Set height-to-width box aspect ratio to 2:3.
     ax.set_box_aspect(2.0 / 3.0)
     style_distribution_axis(ax)
-    # Keep the frame and internal quartile lines at the 2.8 pt reference
-    # stroke, while using the requested 2.0 pt violin outlines.
+    # Set 2.8 pt spine and quartile strokes alongside 2.0 pt violin outlines.
     for spine in ax.spines.values():
         spine.set_linewidth(2.8)
     for collection in ax.collections:
@@ -94,7 +95,7 @@ def save_single_panel(
     legend_handles: list[Patch],
     stem: Path,
 ) -> None:
-    """Export a standalone panel for lossless a--d composition."""
+    """Export an individual distribution panel in PNG and SVG formats."""
     fig, ax = plt.subplots(figsize=(12.0, 8.1), facecolor="white")
     draw(ax, frame, blocks, palette, split=split, ylim=ylim)
     ax.legend(handles=legend_handles, loc="upper left", frameon=False, fontsize=24,
@@ -107,6 +108,7 @@ def save_single_panel(
 
 
 def main() -> None:
+    """Parse CLI arguments and render stacked and standalone response distribution figures."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--train-table", type=Path, default=TRAIN_TABLE)
     parser.add_argument("--test-table", type=Path, default=TEST_TABLE)
@@ -124,9 +126,7 @@ def main() -> None:
     ood = ood.rename(columns={"block_count": "n_blocks"})
     ood["dataset"] = "OOD test"
 
-    # Two stacked 12 x 8-inch reference-sized panels.  These margins give
-    # each axes box approximately 10.4 x 6.9 inches (width:height = 3:2),
-    # matching the supplied 7185 x 4813 px reference at 600 dpi.
+    # Stack two 3:2 aspect-ratio distribution axes on a 12.0 x 16.2 in canvas.
     fig, (ax_b, ax_d) = plt.subplots(2, 1, figsize=(12.0, 16.2), facecolor="white")
     draw(ax_b, pd.concat([train, test], ignore_index=True), [2, 3, 4, 5],
          {"Train": TRAIN_COLOR, "Test": TEST_COLOR}, split=True,
@@ -145,7 +145,7 @@ def main() -> None:
         handlelength=1.8, handleheight=1.0,
     )
     fig.subplots_adjust(left=0.10, right=0.965, bottom=0.10, top=0.98, hspace=0.06)
-    # Centre the shared label on the actual axes boxes, not on the full canvas.
+    # Center the shared horizontal axis label relative to the plotted axes bounds.
     fig.canvas.draw()
     lower_box = ax_d.get_position()
     axes_center = 0.5 * (lower_box.x0 + lower_box.x1)

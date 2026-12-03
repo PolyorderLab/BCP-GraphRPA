@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train one GNN run on the fixed development split; never reads final test."""
+"""Train a GNN candidate on a fixed development split without accessing the test set."""
 from __future__ import annotations
 
 import argparse
@@ -26,6 +26,7 @@ from src.plotting import compute_metrics
 
 
 def set_seed(seed: int) -> None:
+    """Seed Python, NumPy, and PyTorch random number generators."""
     random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed(seed); torch.cuda.manual_seed_all(seed)
@@ -33,6 +34,7 @@ def set_seed(seed: int) -> None:
 
 
 def evaluate(model, loader, device):
+    """Compute log-space predictions and original-scale regression metrics."""
     model.eval(); pred_log, true_log = [], []
     with torch.no_grad():
         for batch in loader:
@@ -45,7 +47,7 @@ def evaluate(model, loader, device):
 
 
 def load_cached_development_data(data_dir: str, cache_dir: Path):
-    """Parse one development pool once and share its size-specific cache."""
+    """Load or atomically build a cached PyTorch Geometric dataset for a data directory."""
     cache_dir.mkdir(parents=True, exist_ok=True)
     dataset_name = Path(data_dir).resolve().name
     cache = cache_dir / f'{dataset_name}_chiN_data.pt'
@@ -70,6 +72,7 @@ def load_cached_development_data(data_dir: str, cache_dir: Path):
 
 
 def main() -> None:
+    """Parse CLI arguments, run validation-only GNN training, and save metrics."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config-json', type=Path, required=True)
     parser.add_argument('--split-indices', type=Path, required=True)

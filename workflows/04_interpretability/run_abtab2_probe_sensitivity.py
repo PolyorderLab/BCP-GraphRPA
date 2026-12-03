@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""PCA/Ridge sensitivity analysis for the final-C2 ABTAB2 layer probe.
+"""Evaluate PCA and Ridge hyperparameter sensitivity for layerwise RPA concept probes.
 
-Every reported score is an out-of-fold prediction from a strict five-fold
-leave-one-rho-out split.  Standardization and PCA are refit inside each outer
-training fold.  The sensitivity grid is descriptive: no setting is selected
-from the held-out scores.
+Computes out-of-fold predictions under five-fold leave-one-rho-out cross-validation,
+refitting standardization and PCA inside each training fold across a grid of
+component counts and regularization strengths.
 """
 from __future__ import annotations
 

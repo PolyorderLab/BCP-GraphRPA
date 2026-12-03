@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Accept epoch-200 C2 confirmations and build the final stratified summary."""
+"""Integrate 200-epoch confirmation runs for the selected virtual-node GNN (C2) and compile the stratified nested-scaling summary."""
 from __future__ import annotations
 
 import argparse
@@ -76,11 +76,9 @@ def main() -> None:
             "replacement_source": str(confirmation),
         })
 
-    # The 64k/202605 run remained an isolated high outlier even after its
-    # complete 200-epoch confirmation (1.0918%).  A fresh, complete 200-epoch
-    # replicate (seed 202606) returned to the other four seeds' range.  Keep
-    # the rejected replicate for diagnosis and use 202606 as the fifth 64k
-    # replicate in the publication summary.
+    # Archive the isolated 64,000-sample outlier replicate (seed 202605, 1.0918% MAPE
+    # after 200 epochs) for diagnostic traceability and substitute the independent
+    # 200-epoch replicate (seed 202606) in the five-seed summary.
     rejected_id = "C2_nested_train__64k__seed202605"
     rejected = RESULTS / "runs" / rejected_id
     rejected_archive = RESULTS / "diagnostics/rejected_seed_specific_outliers" / rejected_id

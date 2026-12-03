@@ -1,3 +1,5 @@
+"""Provide shared dataset wrappers, encoders, and training routines for representation ablations."""
+
 import os
 import sys
 from pathlib import Path
@@ -34,6 +36,7 @@ EPOCHS = 200
 
 
 def extract_predictions(model, loader, device):
+    """Return original-scale predictions and targets from log10 model outputs."""
     model.eval()
     all_preds, all_trues = [], []
     with torch.no_grad():
@@ -50,6 +53,7 @@ def extract_predictions(model, loader, device):
 
 
 def clone_scalar_attrs(src, dst):
+    """Copy non-structural graph attributes from source to destination Data object."""
     for key, value in src:
         if key not in {"x", "edge_index", "edge_attr"}:
             setattr(dst, key, value.clone() if torch.is_tensor(value) else value)
@@ -57,6 +61,8 @@ def clone_scalar_attrs(src, dst):
 
 
 class ConstantNodeFeatureWrapper:
+    """Dataset wrapper that replaces all node features with a fixed scalar constant."""
+
     def __init__(self, dataset, constant):
         self.dataset = dataset
         self.constant = float(constant)
@@ -71,6 +77,8 @@ class ConstantNodeFeatureWrapper:
 
 
 class EdgeTypeOnlyWrapper:
+    """Dataset wrapper that retains only the monomer-type indicator in edge features."""
+
     def __init__(self, dataset):
         self.dataset = dataset
 
@@ -84,6 +92,7 @@ class EdgeTypeOnlyWrapper:
 
 
 def to_line_graph(data, use_edge_attr_as_x=True, use_node_attr_as_edge_attr=True):
+    """Convert an undirected block-junction graph into its corresponding line graph."""
     data = data.clone()
     undirected_edges = {}
     edge_index = data.edge_index.cpu()
@@ -145,6 +154,8 @@ def to_line_graph(data, use_edge_attr_as_x=True, use_node_attr_as_edge_attr=True
 
 
 class LineGraphWrapper:
+    """Dataset wrapper that transforms copolymer graphs into line-graph representations."""
+
     def __init__(self, dataset, include_line_edge_attr):
         self.dataset = dataset
         self.include_line_edge_attr = include_line_edge_attr
@@ -161,6 +172,8 @@ class LineGraphWrapper:
 
 
 class GINEEncoder(nn.Module):
+    """Encode molecular graphs with edge-conditioned GINE message-passing layers."""
+
     def __init__(self, in_feats, edge_dim, hidden_dim=256, num_layers=4):
         super().__init__()
         self.convs = nn.ModuleList()
@@ -190,6 +203,8 @@ class GINEEncoder(nn.Module):
 
 
 class LearnableNodeGINEEncoder(nn.Module):
+    """Encode molecular graphs using shared learnable node embeddings and GINE layers."""
+
     def __init__(self, max_nodes, edge_dim, hidden_dim=256, num_layers=4):
         super().__init__()
         self.node_embedding = nn.Parameter(torch.randn(max_nodes, hidden_dim) * 0.01)
@@ -208,6 +223,8 @@ class LearnableNodeGINEEncoder(nn.Module):
 
 
 class GCNEncoder(nn.Module):
+    """Encode molecular graphs using edge-agnostic GCN message-passing layers."""
+
     def __init__(self, in_feats, hidden_dim=256, num_layers=4):
         super().__init__()
         self.convs = nn.ModuleList()
@@ -227,6 +244,8 @@ class GCNEncoder(nn.Module):
 
 
 class SingleTaskRegressor(nn.Module):
+    """Combine a graph encoder with an MLP regression head for scalar target prediction."""
+
     def __init__(self, encoder, hidden_dim=256, num_dec_layers=1):
         super().__init__()
         self.encoder = encoder
@@ -243,6 +262,7 @@ class SingleTaskRegressor(nn.Module):
 
 
 def load_splits():
+    """Load training, validation, and leakage-free test datasets for chiN regression."""
     full_train_dataset = load_and_process_dataset(TRAIN_DATA_DIR, task_type="chiN")
     test_dataset = load_and_process_dataset(TEST_DATA_DIR, task_type="chiN")
     train_idx, val_idx = train_test_split(
@@ -254,6 +274,7 @@ def load_splits():
 
 
 def train_and_evaluate(model, train_dataset, val_dataset, test_dataset, result_dir, title, report_note):
+    """Train a regression model, evaluate on the test set, and export summary artifacts."""
     os.makedirs(result_dir, exist_ok=True)
     train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=BATCH_SIZE)

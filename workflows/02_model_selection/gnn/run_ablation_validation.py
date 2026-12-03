@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run all frozen A/B/C GNN ablations on validation data only."""
+"""Run frozen graph, node, and edge representation ablations for the GNN on validation data."""
 from __future__ import annotations
 
 import argparse

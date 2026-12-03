@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Run the five-seed randomly initialized C2-512 k* scratch baseline.
+"""Launch five-seed randomly initialized width-512 GNN scratch runs for k* prediction.
 
-This scheduler uses one process per visible GPU and queues the fifth seed until
-one of the first four jobs finishes.  The result tree is intentionally separate
-from the legacy 256-dimensional ``transfer/scratch`` copy so that the two
-baselines cannot be confused during aggregation.
+Schedules one training process per visible GPU and writes checkpoints and logs
+to a dedicated directory for comparison against pretrained transfer protocols.
 """
 
 from __future__ import annotations

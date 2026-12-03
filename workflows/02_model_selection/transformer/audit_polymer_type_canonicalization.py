@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""Audit invariance of strict PolymerType sequence canonicalization under graph relabeling."""
+
 import argparse
 import copy
 import hashlib
@@ -17,10 +19,12 @@ from train_transformer_polymer_type import polymer_type_sequence_from_record
 
 
 def file_sha256(path: Path) -> str:
+    """Compute the SHA-256 hex digest of a file."""
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def adversarial_rename(record):
+    """Permute block ordering, reverse block endpoints, and relabel identifiers."""
     transformed = copy.deepcopy(record)
     blocks = transformed["system"]["components"][0]["blocks"]
     endpoints = sorted({endpoint for block in blocks for endpoint in block["ends"]})
@@ -37,6 +41,7 @@ def adversarial_rename(record):
 
 
 def main():
+    """Verify strict canonicalization invariance across training and test records."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--train-dir", required=True)
     parser.add_argument("--test-dir", required=True)

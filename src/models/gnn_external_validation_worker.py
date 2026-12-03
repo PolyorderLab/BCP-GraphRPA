@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train one C2 run on a nested subset with one external development validation set."""
+"""Train a GNN nested-subset run against an external development validation split."""
 from __future__ import annotations
 
 import argparse
@@ -23,6 +23,7 @@ import train_single_chin_supplementary_confirmation as source
 
 
 def main() -> None:
+    """Parse CLI arguments, train the GNN worker, and write validation metrics."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config-json", type=Path, required=True)
     parser.add_argument("--train-indices", type=Path, required=True)

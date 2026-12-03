@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Train one MLP candidate using only the fixed 80k/20k development split.
+"""Train and evaluate a single MLP configuration on a train/validation split.
 
-No final-test argument exists by design.  The 20k validation fold selects both
-the checkpoint and the hyperparameter candidate; its original-scale MAPE is
-the only model-selection metric recorded by this worker.
+Select the best checkpoint by validation MSE in log10(chiN*) and report
+validation regression metrics without loading held-out test sets.
 """
 
 from __future__ import annotations
@@ -23,7 +22,10 @@ from torch import nn
 
 
 class MLP(nn.Module):
+    """Feed-forward multilayer perceptron regressor with batch normalization."""
+
     def __init__(self, input_dim: int, hidden_dim: int, depth: int, dropout: float):
+        """Initialize linear, batch-normalization, activation, and dropout layers."""
         super().__init__()
         layers: list[nn.Module] = []
         width = input_dim
@@ -36,10 +38,12 @@ class MLP(nn.Module):
         self.net = nn.Sequential(*layers)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Predict log10(chiN*) from standardized descriptor features."""
         return self.net(x)
 
 
 def set_seed(seed: int) -> None:
+    """Seed Python, NumPy, and PyTorch random number generators."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -48,6 +52,7 @@ def set_seed(seed: int) -> None:
 
 
 def metrics(y_true_log: np.ndarray, y_pred_log: np.ndarray) -> dict[str, float]:
+    """Compute original-scale and log10-scale validation regression metrics."""
     y_true, y_pred = 10.0 ** y_true_log, 10.0 ** y_pred_log
     relative = np.abs(y_pred - y_true) / np.clip(np.abs(y_true), 1e-12, None) * 100.0
     return {
@@ -63,6 +68,7 @@ def metrics(y_true_log: np.ndarray, y_pred_log: np.ndarray) -> dict[str, float]:
 
 
 def main() -> None:
+    """Train one MLP worker run, save the best checkpoint, and export metrics."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--train-csv", type=Path, required=True)
     parser.add_argument("--split-indices", type=Path, required=True)

@@ -1,3 +1,5 @@
+# Generate M1 and M2 benchmark copolymer graph features and topology visualizations.
+
 using Pkg
 REPO_ROOT = normpath(joinpath(@__DIR__, "..", "..", ".."))
 Pkg.activate(get(ENV, "TAPD_JULIA_PROJECT", joinpath(REPO_ROOT, "data", "generation", "rpa")))
@@ -7,13 +9,9 @@ using PolymerArchitecture
 using LinearAlgebra
 using Graphs
 
-# =================================================================
-# Manually build GNN features (bypassing BlockCopolymerGraph so SimpleGraph does not merge edges)
-# =================================================================
+# Manually build GNN graph tensors without SimpleGraph edge merging.
 function polymer_to_gnn_manual(blocks; N_max::Int=32, D_feat::Int=3)
-    # Step 1: build node list from blocks
-    # each block has two ends (FreeEnd or BranchPoint), each gets a unique node index
-    # Same node object = same physical node
+    # Build deduplicated node list by endpoint object identity.
     node_list = []
     node_idx = Dict{Any, Int}()
     function get_node_idx(node)
@@ -99,9 +97,7 @@ function polymer_to_gnn(chain; N_max::Int=32, D_feat::Int=3)
     return polymer_to_gnn_manual(chain.blocks; N_max=N_max, D_feat=D_feat)
 end
 
-# =================================================================
-# Construct M1 and M2 architectures using the Polymer.jl API
-# =================================================================
+# Construct M1 and M2 architectures using the Polymer.jl API.
 function build_m1(fA)
     # M1: central junction eb0 connects all B arms and A1; eb2 connects B2 and A2
     #   A1 = (FreeEnd, eb0)
@@ -172,9 +168,7 @@ function build_m2(fA)
     return BlockCopolymer(Symbol("M2"), [A1, B1, B2, A2]; check=false)
 end
 
-# =================================================================
-# Export GNN graph features to JSON for Python consumption
-# =================================================================
+# Export GNN graph features to JSON for Python evaluation scripts.
 using JSON
 
 output = Dict()
@@ -219,9 +213,7 @@ open(json_path, "w") do f
 end
 println("\nSaved GNN features to: $json_path")
 
-# =================================================================
-# Visual verification of constructed architectures
-# =================================================================
+# Render M1 and M2 topology schematics for visual verification.
 using PolymerArchitectureMakie: visualize, BlockCopolymerGraph
 using CairoMakie
 using Graphs: nv, ne, degree, edges, src, dst

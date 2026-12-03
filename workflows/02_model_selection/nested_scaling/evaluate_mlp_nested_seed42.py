@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate nested-size MLP checkpoints on the common seed42 development set."""
+"""Evaluate nested-scaling MLP checkpoints on the shared 2,000-sample development set."""
 from __future__ import annotations
 
 import argparse

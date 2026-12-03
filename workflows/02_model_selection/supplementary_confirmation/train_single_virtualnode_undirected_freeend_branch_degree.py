@@ -1,3 +1,6 @@
+#!/usr/bin/env python3
+"""Train and evaluate the baseline virtual-node GNN with topological node features."""
+
 import argparse
 import csv
 import json

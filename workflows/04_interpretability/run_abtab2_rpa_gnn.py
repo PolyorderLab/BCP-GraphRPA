@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""RPA--GNN bridge for A1-B1-T(A2,B2,B3).
+"""Evaluate mechanistic alignment between five-block RPA correlations and a frozen GNN.
 
-This experiment intentionally keeps the trained GNN frozen.  It combines:
-1) block/pair-resolved RPA existing-correlation influence;
-2) a constrained GNNExplainer-style physical-edge mask;
-3) layerwise RPA concept probes;
-4) fixed-edge-multiset matched counterfactuals.
+Combines block- and pair-resolved RPA correlation sensitivities, constrained
+physical-edge masking, layerwise RPA concept probes, and fixed-multiset
+block-placement counterfactuals on the A1-B1-T(A2,B2,B3) miktoarm topology.
 """
 
 from __future__ import annotations
@@ -58,7 +56,7 @@ build_model = _load_build_model()
 RUN03 = ROOT / "checkpoints/gnn/seed202603"
 OUT_DEFAULT = ROOT / "data/interpretability/rpa"
 
-# A1-B1-T(A2,B2,B3): A2, B2 and B3 all attach to the B1-side junction.
+# Define the five-block miktoarm topology where A2, B2, and B3 share junction T.
 TOPOLOGY = "A1B1T(A2,B2,B3)"
 BLUEPRINT = [
     ("A1", "A", "n0", "n1"),
@@ -103,7 +101,7 @@ def blocks_for(f_a: float, rho: float, assignment=None):
 def g_debye(x: float, fraction: float) -> float:
     z = x * fraction
     if abs(z) < 1e-4:
-        # g_D = f^2 [1 - z/3 + z^2/12 - ...]
+        # Use a fourth-order Taylor expansion of the Debye function near zero wavevector.
         return fraction * fraction * (1.0 - z / 3.0 + z * z / 12.0 - z**3 / 60.0)
     return 2.0 * (math.exp(-z) + z - 1.0) / (x * x)
 
@@ -144,7 +142,7 @@ def phi_and_components(q: float, blocks):
             for rel in ("self", "adjacent", "separated")}
     pairs = []
     for i, left in enumerate(blocks):
-        # self terms
+        # Accumulate single-block self-correlation terms.
         pair = left["species"] * 2
         s = g_debye(x, left["f"])
         comp[f"S_{pair}_self"] += s
@@ -154,7 +152,7 @@ def phi_and_components(q: float, blocks):
             right = blocks[j]
             if left["species"] == right["species"]:
                 pair = left["species"] * 2
-                multiplicity = 2  # ordered pair (i,j) and (j,i) in S_ii
+                multiplicity = 2  # Count both ordered directions (i, j) and (j, i) for identical species.
             else:
                 pair = "AB"
                 multiplicity = 1
@@ -408,7 +406,7 @@ def unique_assignments(fa, rho):
 def path_concepts(fa, rho, assignment):
     blocks = blocks_for(fa, rho, assignment=assignment)
     q = rpa_sample(fa, rho) if assignment is None else None
-    # RPA for an assigned edge multiset and fixed topology.
+    # Solve the RPA spinodal objective for the assigned block multiset.
     objective = lambda value: phi_and_components(float(value), blocks)[0]
     grid = np.linspace(0.2, 7.0, 350)
     vals = np.asarray([objective(v) for v in grid])
@@ -465,7 +463,7 @@ def main():
     parser.add_argument("--device", default=None)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    # Avoid excessive BLAS/OpenMP oversubscription on CPU-only workers.
+    # Limit BLAS and OpenMP thread counts on CPU workers to avoid oversubscription.
     if (args.device or "").startswith("cpu") or not torch.cuda.is_available():
         torch.set_num_threads(8)
         torch.set_num_interop_threads(2)
@@ -481,7 +479,7 @@ def main():
                    "rho_explainer": [0.5, 1, 2, 5, 10],
                    "f_A_probe": list(np.round(np.linspace(0.1, 0.9, 9), 2)),
                    "rho_probe": [0.5, 1, 2, 5, 10]}, handle, indent=2, ensure_ascii=False)
-    # RPA scan covers the probe/explainer grids and the path family.
+    # Precompute RPA spinodal solutions across the composition and asymmetry grid.
     all_fa = sorted(set([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]))
     all_rho = [0.5, 1.0, 2.0, 5.0, 10.0]
     rpa_rows, edge_rows, rpa_by_key = [], [], {}

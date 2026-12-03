@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""Aggregate and draw publication figures for the four C2-to-k* protocols.
+"""Aggregate metrics and generate figures for full-data k* transfer protocols.
 
-All figures are written as 600-dpi PNG plus text-preserving SVG under
-``results/figures/kstar_transfer``.  Per-seed figures are grouped
-by figure type and transfer mode, while cross-mode summaries and tabular data
-are stored in ``summary`` and ``tables``.  By default the script requires five
-complete seed43 runs for every requested mode.  The legacy prediction fallback
-exists only for validating the plotting pipeline before the fresh seed43
-inference is available and must be enabled explicitly.
+Exports 600-dpi PNG and text-preserving SVG loss curves, parity plots, and
+five-seed metric boxplots across scratch, frozen-encoder, fine-tuned-encoder,
+and two-stage transfer protocols.
 """
 
 from __future__ import annotations
@@ -32,9 +28,7 @@ from matplotlib.lines import Line2D  # noqa: E402
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TRANSFER_ROOT = PROJECT_ROOT / "results/source_data/kstar_transfer/full_data"
 FIGURE_ROOT = PROJECT_ROOT / "results/figures/kstar_transfer"
-# The C2-512 random-initialization baseline is a replacement for the copied
-# legacy scratch results.  Keep this regenerated, fully leakage-free figure
-# set in the requested archive rather than mixing it with earlier exports.
+# Store figures using the width-512 scratch baseline in a dedicated output subdirectory.
 KSTAR_ROOT = FIGURE_ROOT / "archive/c2_512_seed43"
 LOSS_ROOT = KSTAR_ROOT / "loss"
 PARITY_ROOT = KSTAR_ROOT / "parity"
@@ -51,7 +45,8 @@ from src.plotting.paper_style import (  # noqa: E402
 )
 
 configure_paper_style()
-import matplotlib.pyplot as plt  # noqa: E402  # must follow paper-style setup
+# Import pyplot after configuring the global Matplotlib backend and style parameters.
+import matplotlib.pyplot as plt  # noqa: E402
 
 SEEDS = (202601, 202602, 202603, 202604, 202605)
 MODES = ("scratch", "frozen_encoder", "finetune_encoder", "two_stage")
@@ -85,9 +80,7 @@ METRIC_LABELS = {
 
 def run_dir(mode: str, run_id: int, seed: int) -> Path:
     if mode == "scratch":
-        # Seeds 202601--202604 were relaunched after an intentional archival
-        # of their interrupted attempts; seed 202605 completed in the initial
-        # directory.  These are the only C2-512 random-init artifacts.
+        # Resolve completed width-512 scratch run directories across initial and resumed runs.
         c2_scratch_root = TRANSFER_ROOT / "scratch_c2_512"
         retry = c2_scratch_root / f"scratch_c2_512_retry_run{run_id:02d}_seed{seed}"
         initial = c2_scratch_root / f"scratch_c2_512_run{run_id:02d}_seed{seed}"
@@ -100,9 +93,7 @@ def run_dir(mode: str, run_id: int, seed: int) -> Path:
             f"checked {retry} and {initial}"
         )
     canonical = TRANSFER_ROOT / mode / f"{mode}_run{run_id:02d}_seed{seed}"
-    # Preserve the original run while a corrected C2 source checkpoint is
-    # retrained.  Once present, this reproducible replacement is the active
-    # seed-202602 artifact for all regenerated figures and summaries.
+    # Prefer the updated seed-202602 run directory when present.
     replacement = TRANSFER_ROOT / mode / f"{mode}_run{run_id:02d}_seed{seed}_retrained_20260831"
     return replacement if seed == 202602 and replacement.is_dir() else canonical
 
@@ -188,9 +179,7 @@ def finish_ordinary(fig, axes, stem: Path, *, distribution: bool = False) -> Non
     for axis in np.atleast_1d(axes).ravel():
         styler(axis)
         if distribution:
-            # Five compact categorical panels need readable, non-overlapping
-            # protocol names; this is the documented compact-distribution
-            # exception to the full-page 24 pt tick convention.
+            # Use compact tick font sizes to prevent label overlap across the five metric panels.
             axis.tick_params(axis="x", which="major", labelsize=16)
             axis.tick_params(axis="y", which="major", labelsize=18)
     save_dual(fig, stem)
@@ -382,8 +371,7 @@ def plot_metric_boxplots(
         spread = max(float(np.ptp(values_flat)), abs(float(values_flat.mean())) * 0.04, 1e-8)
         axis.set_ylim(float(values_flat.min()) - 0.14 * spread, float(values_flat.max()) + 0.14 * spread)
         axis.set_title(METRIC_LABELS[metric], fontsize=27, pad=12)
-    # The abbreviated x-axis labels already encode the colors and methods, so
-    # a second large legend would only consume publication space.
+    # Omit a redundant figure legend because protocol labels appear directly on the x-axis.
     fig.subplots_adjust(left=0.055, right=0.99, bottom=0.25, top=0.91, wspace=0.55)
     suffix = "seed43" if is_seed43 else "legacy_test_dryrun"
     finish_ordinary(
@@ -407,9 +395,7 @@ def stack_curves(records, mode: str, column: int):
 
 
 def plot_mean_sd_loss(records, modes: tuple[str, ...]) -> None:
-    # This is the direct protocol comparison: frozen encoder is retained in
-    # the per-seed panels and metric summary, while the convergence panel
-    # contrasts the baseline with the two trainable-transfer protocols.
+    # Compare convergence of scratch training against the two trainable transfer protocols.
     comparison_modes = tuple(
         mode for mode in ("scratch", "finetune_encoder", "two_stage") if mode in modes
     )
@@ -420,9 +406,7 @@ def plot_mean_sd_loss(records, modes: tuple[str, ...]) -> None:
             if data is None:
                 continue
             epochs = np.arange(1, data.shape[1] + 1)
-            # Loss spans orders of magnitude, so aggregate in log10 space as in
-            # the source main-line convergence figure. ddof=1 is the requested
-            # sample SD (the historical script used population SD).
+            # Aggregate loss trajectories in log10 space using the sample standard deviation (ddof=1).
             log_data = np.log10(np.clip(data, 1e-12, None))
             log_mean = log_data.mean(axis=0)
             log_sample_sd = (
@@ -484,7 +468,7 @@ def write_metric_summary(rows: list[dict[str, object]], is_seed43: bool) -> None
 
 
 def remove_dryrun_figures_after_final_seed43() -> None:
-    """Remove only this script's explicitly named legacy validation artifacts."""
+    """Remove temporary dry-run figure files once final test evaluations are complete."""
     for pattern in (
         "kstar_transfer_*_legacy_test_dryrun.png",
         "kstar_transfer_*_legacy_test_dryrun.svg",

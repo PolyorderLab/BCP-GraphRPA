@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate frozen checkpoints on the 2k final test only after tuning is complete."""
+"""Evaluate frozen PolymerType Transformer checkpoints on the held-out 2k test set."""
 
 import argparse
 import csv
@@ -29,6 +29,7 @@ from src.plotting import compute_metrics  # noqa: E402
 
 
 def main():
+    """Load frozen Transformer checkpoints, compute test metrics, and export summaries."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--phase", default="final")
     parser.add_argument("--test-dir", required=True)

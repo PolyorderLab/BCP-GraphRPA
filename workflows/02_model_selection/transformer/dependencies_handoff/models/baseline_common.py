@@ -1,3 +1,5 @@
+"""Provide shared dataset, data-loading, training, and evaluation utilities for polymer baselines."""
+
 import argparse
 import csv
 import glob
@@ -37,6 +39,7 @@ SEEDS = [202601, 202602, 202603, 202604, 202605]
 
 
 def set_seed(seed):
+    """Seed Python, NumPy, and PyTorch random number generators."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -47,16 +50,19 @@ def set_seed(seed):
 
 
 def get_device(device_arg):
+    """Resolve the target PyTorch device from an optional device string."""
     if device_arg:
         return torch.device(device_arg)
     return torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
 
 def sample_id_from_path(path):
+    """Extract the filename stem as a sample identifier."""
     return os.path.splitext(os.path.basename(path))[0]
 
 
 def normalize_sample_id(stem):
+    """Normalize sample identifier stems across naming conventions."""
     parts = stem.split("_")
     if "Random" in parts:
         stem = "_".join(parts[: parts.index("Random")])
@@ -67,6 +73,7 @@ def normalize_sample_id(stem):
 
 
 def image_aliases(path):
+    """Generate candidate sample identifier aliases for an image file path."""
     stem = sample_id_from_path(path)
     aliases = {stem, normalize_sample_id(stem)}
     parts = stem.split("_")
@@ -76,6 +83,7 @@ def image_aliases(path):
 
 
 def build_image_index(image_dir):
+    """Index PNG chain visualization paths by normalized sample identifier."""
     index = {}
     for path in glob.glob(os.path.join(image_dir, "**", "*.png"), recursive=True):
         for alias in image_aliases(path):
@@ -86,6 +94,7 @@ def build_image_index(image_dir):
 def load_yml_records(
     data_dir, task_type="chiN", image_index=None, require_image=False, max_samples=None
 ):
+    """Load polymer YAML records and extract physical and log10-scaled targets."""
     records = []
     yml_paths = sorted(glob.glob(os.path.join(data_dir, "*.yml")))
     if max_samples is not None:
@@ -114,10 +123,12 @@ def load_yml_records(
 
 
 def blocks_from_record(record):
+    """Return the list of copolymer block dictionaries from a parsed YAML record."""
     return record["system"]["components"][0]["blocks"]
 
 
 def node_degrees(blocks):
+    """Count incident blocks per topological endpoint identifier."""
     deg = Counter()
     for block in blocks:
         e1, e2 = block["ends"]
@@ -127,6 +138,7 @@ def node_degrees(blocks):
 
 
 def descriptor_from_record(record, max_blocks=5):
+    """Compute summary and zero-padded block descriptors for a polymer record."""
     blocks = blocks_from_record(record)
     n_blocks = len(blocks)
     lengths = np.array([float(b["length"]) for b in blocks], dtype=np.float32)
@@ -171,6 +183,7 @@ def descriptor_from_record(record, max_blocks=5):
 
 
 def tokens_from_record(record, max_blocks=5):
+    """Extract fixed-width per-block numerical feature tokens from a polymer record."""
     blocks = blocks_from_record(record)
     deg = node_degrees(blocks)
     n_blocks = len(blocks)
@@ -194,14 +207,19 @@ def tokens_from_record(record, max_blocks=5):
 
 
 class DescriptorDataset(Dataset):
+    """PyTorch Dataset wrapping fixed-length polymer descriptor vectors."""
+
     def __init__(self, records):
+        """Precompute descriptor vectors for all polymer records."""
         self.records = records
         self.features = [descriptor_from_record(r) for r in records]
 
     def __len__(self):
+        """Return the number of polymer records."""
         return len(self.records)
 
     def __getitem__(self, idx):
+        """Return descriptor tensor, log10 target tensor, and sample name."""
         return {
             "x": torch.tensor(self.features[idx], dtype=torch.float32),
             "y": torch.tensor([self.records[idx]["target_log"]], dtype=torch.float32),
@@ -210,14 +228,19 @@ class DescriptorDataset(Dataset):
 
 
 class TokenDataset(Dataset):
+    """PyTorch Dataset wrapping per-block numerical token matrices."""
+
     def __init__(self, records):
+        """Precompute per-block token arrays for all polymer records."""
         self.records = records
         self.tokens = [tokens_from_record(r) for r in records]
 
     def __len__(self):
+        """Return the number of polymer records."""
         return len(self.records)
 
     def __getitem__(self, idx):
+        """Return block token tensor, log10 target tensor, and sample name."""
         return {
             "tokens": torch.tensor(self.tokens[idx], dtype=torch.float32),
             "y": torch.tensor([self.records[idx]["target_log"]], dtype=torch.float32),
@@ -226,6 +249,7 @@ class TokenDataset(Dataset):
 
 
 def token_collate(batch):
+    """Pad variable-length block token sequences into a batch with boolean masks."""
     max_len = max(item["tokens"].size(0) for item in batch)
     feat_dim = batch[0]["tokens"].size(1)
     tokens = torch.zeros(len(batch), max_len, feat_dim, dtype=torch.float32)
@@ -239,7 +263,10 @@ def token_collate(batch):
 
 
 class ImageDataset(Dataset):
+    """PyTorch Dataset loading and optionally caching normalized polymer chain images."""
+
     def __init__(self, records, img_size=128, cache=True, cache_path=None):
+        """Initialize image normalization parameters and load or build the tensor cache."""
         self.records = records
         self.img_size = img_size
         self.mean = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
@@ -275,9 +302,11 @@ class ImageDataset(Dataset):
                     os.replace(tmp_path, cache_path)
 
     def __len__(self):
+        """Return the number of polymer records."""
         return len(self.records)
 
     def __getitem__(self, idx):
+        """Return image tensor, log10 target tensor, and sample name."""
         record = self.records[idx]
         if self.cached_images is None:
             img = Image.open(record["img_path"]).convert("RGB")
@@ -293,11 +322,13 @@ class ImageDataset(Dataset):
 
 
 def split_train_val(dataset, seed=42, val_fraction=0.2):
+    """Split a dataset into deterministic 80/20 train and validation subsets."""
     train_idx, val_idx = train_test_split(np.arange(len(dataset)), test_size=val_fraction, random_state=42)
     return Subset(dataset, train_idx), Subset(dataset, val_idx)
 
 
 def make_loaders(train_dataset, test_dataset, batch_size, seed, collate_fn=None):
+    """Construct train, validation, and test PyTorch DataLoaders."""
     train_subset, val_subset = split_train_val(train_dataset)
     generator = torch.Generator()
     generator.manual_seed(seed)
@@ -316,6 +347,7 @@ def make_loaders(train_dataset, test_dataset, batch_size, seed, collate_fn=None)
 
 
 def train_epoch(model, loader, criterion, optimizer, device, forward_batch):
+    """Run one training epoch and return sample-weighted mean loss."""
     model.train()
     total = 0.0
     count = 0
@@ -332,6 +364,7 @@ def train_epoch(model, loader, criterion, optimizer, device, forward_batch):
 
 
 def evaluate_loss(model, loader, criterion, device, forward_batch):
+    """Evaluate sample-weighted mean loss over a DataLoader without gradients."""
     model.eval()
     total = 0.0
     count = 0
@@ -346,6 +379,7 @@ def evaluate_loss(model, loader, criterion, device, forward_batch):
 
 
 def predict(model, loader, device, forward_batch):
+    """Generate original-scale predictions, targets, and sample names over a DataLoader."""
     model.eval()
     preds, trues, names = [], [], []
     with torch.no_grad():
@@ -359,6 +393,7 @@ def predict(model, loader, device, forward_batch):
 
 
 def save_loss_curve(train_hist, val_hist, path):
+    """Plot and save log-scale training and validation MSE curves."""
     plt.figure(figsize=(7, 5))
     plt.plot(train_hist, label="Train Loss")
     plt.plot(val_hist, label="Val Loss")
@@ -388,6 +423,7 @@ def run_training(
     early_stopping_patience=None,
     evaluate_test=True,
 ):
+    """Train a baseline regressor with early stopping and optional test evaluation."""
     os.makedirs(result_dir, exist_ok=True)
     model = model.to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
@@ -472,6 +508,7 @@ def run_training(
 
 
 def add_common_args(parser):
+    """Register shared CLI arguments for polymer baseline training scripts."""
     parser.add_argument("--train-dir", default=TRAIN_DATA_DIR)
     parser.add_argument("--test-dir", default=TEST_DATA_DIR)
     parser.add_argument("--outcome-root", default=OUTCOME_ROOT)
@@ -488,12 +525,14 @@ def add_common_args(parser):
 
 
 def result_dir(args, model_name):
+    """Construct a timestamped or named output directory path for a model run."""
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     run_name = args.run_name or f"{model_name}_seed{args.seed}_{stamp}"
     return os.path.join(args.outcome_root, model_name, run_name)
 
 
 def maybe_limit(records, max_samples):
+    """Slice a record list to at most ``max_samples`` items when specified."""
     if max_samples is None:
         return records
     return records[:max_samples]

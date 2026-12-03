@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train a controlled 1--5 layer depth ablation with the production recipe."""
+"""Train controlled 1- to 5-layer GNN models for message-passing depth ablation."""
 
 from __future__ import annotations
 

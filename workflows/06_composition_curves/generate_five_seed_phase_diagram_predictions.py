@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Generate numerical RPA/GNN composition data without drawing figures.
+"""Generate five-seed GNN composition-curve predictions across published RPA grids.
 
-The supplied RPA grids define every published composition coordinate. This
-entry point loads the five frozen C2 GNN checkpoints, predicts each coordinate,
-and writes the source CSV/JSON used by the composition-curves notebook.
-Use recompute_rpa.py first when the RPA values themselves must be freshly
-recalculated with Julia.
+Loads the five frozen virtual-node GNN checkpoints, evaluates every composition
+coordinate on the bundled RPA grids, and writes the combined CSV and JSON tables
+used by the composition-curves notebook. Run recompute_rpa.py first when fresh
+Julia RPA values are desired.
 """
 
 from __future__ import annotations
@@ -43,7 +42,7 @@ from graph_builder import build_copolymer_graph  # noqa: E402
 from model_architecture import GINEEncoder, SingleTaskRegressor  # noqa: E402
 
 class LearnableNodeEncoder(nn.Module):
-    """C2 encoder: local node-position embeddings followed by a GINE encoder."""
+    """Encode local node-position embeddings with a five-layer GINE backbone."""
 
     def __init__(self, max_nodes: int = 80, hidden_dim: int = 512, num_layers: int = 5):
         super().__init__()
@@ -61,12 +60,11 @@ class LearnableNodeEncoder(nn.Module):
 
 
 def add_model_features_and_virtual_node(data: Data) -> Data:
-    """Match the graph preprocessing used when the five C2 models were trained.
+    """Apply junction-functionality features and append a bidirectional virtual node.
 
-    The original degree column becomes three indicators/features
-    ``[is_free_end, is_branch_point, degree]``.  A zero-feature virtual node is
-    then connected bidirectionally to every padded graph node with zero-valued
-    edge attributes.
+    Converts the node degree column into [is_free_end, is_branch_point, degree]
+    and connects a zero-initialized virtual node bidirectionally to every padded
+    graph node with zero-valued edge attributes.
     """
     degree = data.x[:, 0:1].clone()
     is_free_end = (degree == 1).to(data.x.dtype)

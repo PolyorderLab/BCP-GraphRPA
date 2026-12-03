@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Corrected copy of the MLP nested training-size runner and 2k evaluator."""
+"""Train the selected descriptor MLP on block-stratified nested subsets and evaluate on the 2,000-sample development set."""
 from __future__ import annotations
 
 import argparse

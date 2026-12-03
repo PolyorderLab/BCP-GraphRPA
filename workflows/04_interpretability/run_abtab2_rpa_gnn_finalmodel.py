@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Re-run the six ABTAB2 RPA--GNN diagnostics with the final C2 checkpoint.
+"""Run the five-block RPA-to-GNN mechanistic diagnostics on the frozen GNN checkpoint.
 
-The RPA calculations, explainer protocol (45 conditions, three node relabelings,
-and ten mask initialisations), probes, and matched-path counterfactuals are
-identical to the boss-presentation study.  Only the frozen GNN is replaced by
-the final C2 learnable-node virtual-node model.
+Evaluates block-level attribution masks, leave-one-rho-out layerwise concept
+probes, and matched-multiset block-placement counterfactuals across 45
+composition and block-length-asymmetry conditions.
 """
 from __future__ import annotations
 
@@ -62,7 +61,7 @@ def build_final_model(device: torch.device):
 
 
 def make_finalmodel_graph(f_a: float, rho: float, assignment=None) -> Data:
-    """Build C2's exact zero-node/full-edge/one-virtual-node graph format."""
+    """Construct the 32-slot padded polymer graph with virtual-node connectivity."""
     blocks = study.blocks_for(f_a, rho, assignment=assignment)
     node_order: list[str] = []
     for block in blocks:
@@ -76,9 +75,7 @@ def make_finalmodel_graph(f_a: float, rho: float, assignment=None) -> Data:
         attr = (block["f"], 1.0 if block["species"] == "A" else 0.0)
         edges.extend(((u, v), (v, u)))
         attrs.extend((attr, attr))
-    # The source dataset keeps a fixed 32-row ``F_pad`` tensor.  C2 was trained
-    # after virtual-node wrapping, hence its positional embedding always sees
-    # the 32 padded rows plus virtual node 32, even for a six-junction graph.
+    # Pad physical junctions to 32 node slots and append virtual node 32 to match training.
     padded_nodes = 32
     virtual = padded_nodes
     for node in range(padded_nodes):
@@ -98,7 +95,7 @@ def make_finalmodel_graph(f_a: float, rho: float, assignment=None) -> Data:
 
 
 def layer_embeddings_final(model, data, device):
-    """Pool the positional embedding and each C2 GINE layer's node states."""
+    """Pool input node embeddings and intermediate GINE layer representations."""
     data = data.to(device)
     encoder = model.encoder
     node_count = int((data.ptr[1:] - data.ptr[:-1]).item())
@@ -113,7 +110,7 @@ def layer_embeddings_final(model, data, device):
 
 
 def permute_finalmodel_nodes(data, seed):
-    """Relabel the six non-padding junctions; preserve C2's padded positions."""
+    """Permute non-virtual node indices while preserving virtual-node connectivity."""
     rng = np.random.default_rng(seed)
     physical = np.arange(data.num_nodes - 1)
     perm = rng.permutation(physical)
@@ -169,8 +166,7 @@ def main() -> None:
     for parameter in model.parameters():
         parameter.requires_grad_(False)
 
-    # Reuse the established experimental protocol while substituting C2-specific
-    # graph construction and layer accessors.
+    # Bind fixed-slot graph construction and layerwise pooling hooks to the shared protocol.
     study.make_graph = make_finalmodel_graph
     study.layer_embeddings = layer_embeddings_final
     study.permute_nodes = permute_finalmodel_nodes
@@ -205,8 +201,7 @@ def main() -> None:
         print(json.dumps({"mode": "explainer_shard", "condition_indices": sorted(indices), "edge_rows": n_rows}))
         return
     explainer = study.run_explainer(model, device, rpa_by_key, args.output_dir)
-    # Generate all frozen-C2 layer embeddings, then replace the legacy 512-D
-    # direct Ridge scores with the fixed-capacity, leakage-free PCA--Ridge probe.
+    # Extract layerwise embeddings and fit the leave-one-rho-out PCA-Ridge concept probes.
     study.run_probe(model, device, rpa_by_key, args.output_dir)
     probe = probe_protocol.fit_probe(args.output_dir)
     matched_path = study.run_matched_path(model, device, args.output_dir)

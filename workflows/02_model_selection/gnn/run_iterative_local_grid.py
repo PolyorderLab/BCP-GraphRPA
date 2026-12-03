@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Resume-safe staged local-grid search starting from the five-seed C2 baseline.
+"""Run staged local-grid hyperparameter refinement from the five-seed virtual-node GNN (C2) baseline.
 
-The final 2k development test is never read during model selection.  It is
-evaluated exactly once for the final selected configuration after all
-validation-only stages have finished.  A future, disjoint Test-B remains
-required for the final paper number.
+Model selection uses only the fixed 80,000/20,000 development split. The 2,000-sample
+development test set is evaluated once for the final selected configuration after all
+validation stages complete.
 """
 
 from __future__ import annotations
@@ -83,9 +82,8 @@ def build_config(condition_key: str, hyper: dict, seed: int, stage: str) -> dict
     cfg.update({
         "run_id": f"{condition_key}__{hyper_key(hyper)}__seed{seed}",
         "seed": int(seed),
-        # The stage is deliberately not part of training identity.  A run from
-        # the 3-seed screen must be reusable when the same configuration is
-        # promoted to 5-seed confirmation.
+        # Omit the search stage from the run identifier so three-seed screening
+        # runs can be reused during five-seed confirmation.
         "train_data_dir": str(TRAIN_DATA),
         "dataset_cache_dir": str(
             GNN_ROOT
@@ -123,8 +121,7 @@ def write_config(output: Path, cfg: dict) -> None:
     payload = json.dumps(cfg, indent=2)
     if path.exists():
         existing = json.loads(path.read_text(encoding="utf-8"))
-        # Compatibility with configs prepared before search_stage was removed
-        # from the immutable training identity.
+        # Ignore legacy search_stage fields when verifying immutable configuration files.
         existing.pop("search_stage", None)
         if existing != cfg:
             raise RuntimeError(f"Existing config changed: {path}")

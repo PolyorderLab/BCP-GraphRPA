@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Run the fixed-common-validation nested Transformer data-scaling study.
+"""Run the nested Transformer training-set scaling study on the 80k pool.
 
-The 100k development corpus is split once into an 80k training pool and a
-fixed 20k validation set with random_state=42. Training subsets are prefixes
-of one frozen pool ordering, hence 8k is a strict subset of 16k, and so on.
-The held-out seed42 2k test is inaccessible until every training run and
-the validation aggregation have completed successfully.
+Split the 100k development corpus once into an 80k training pool and a fixed
+20k validation set (seed 42). Construct nested training subsets as prefixes of
+the frozen 80k pool ordering, train five seeds per subset size, and evaluate
+the held-out 2k test set only after all validation runs complete.
 """
 
 from __future__ import annotations
@@ -57,6 +56,7 @@ FROZEN_CONFIG = {
 
 
 def load_verified_records() -> list[dict]:
+    """Load and validate the cached 100k development polymer records."""
     if not CACHE.exists():
         raise FileNotFoundError(f"Missing verified 100k cache: {CACHE}")
     with CACHE.open("rb") as handle:
@@ -73,6 +73,7 @@ def load_verified_records() -> list[dict]:
 
 
 def verify_final_test_isolation(records: list[dict]) -> list[str]:
+    """Verify that the 2k held-out test set has zero overlap with development records."""
     test_names = sorted(path.stem for path in TEST_DIR.glob("*.yml"))
     if len(test_names) != 2_000 or len(set(test_names)) != 2_000:
         raise RuntimeError("Expected exactly 2,000 unique leakage-free test records")
@@ -84,6 +85,7 @@ def verify_final_test_isolation(records: list[dict]) -> list[str]:
 
 
 def prepare_protocol() -> None:
+    """Generate nested training-subset index files and write the study manifest."""
     records = load_verified_records()
     test_names = verify_final_test_isolation(records)
     all_indices = np.arange(len(records), dtype=np.int64)
@@ -146,6 +148,7 @@ def prepare_protocol() -> None:
 
 
 def command_for(size_k: int, seed: int, output_dir: Path) -> list[str]:
+    """Construct the CLI command for one nested subset size and random seed."""
     command = [
         str(PYTHON), str(TRAINER),
         "--data-dir", str(DATA_DIR),
@@ -174,6 +177,7 @@ def command_for(size_k: int, seed: int, output_dir: Path) -> list[str]:
 
 
 def aggregate_validation() -> None:
+    """Verify completed runs and export per-run and summary validation CSV tables."""
     rows = []
     for size_k in SIZES_K:
         for seed in SEEDS:
@@ -214,6 +218,7 @@ def aggregate_validation() -> None:
 
 
 def aggregate_test() -> None:
+    """Aggregate held-out 2k test predictions into per-run and summary CSV tables."""
     source = STUDY_ROOT / "final_test/per_run.csv"
     with source.open(encoding="utf-8") as handle:
         raw_rows = list(csv.DictReader(handle))
@@ -249,6 +254,7 @@ def aggregate_test() -> None:
 
 
 def write_csv(path: Path, rows: list[dict]) -> None:
+    """Write a list of row dictionaries to a CSV file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
@@ -257,6 +263,7 @@ def write_csv(path: Path, rows: list[dict]) -> None:
 
 
 def run_training(max_per_gpu: int) -> None:
+    """Schedule and monitor all 50 nested data-scaling training runs across GPUs."""
     runs_root = STUDY_ROOT / "training/runs"
     logs_root = STUDY_ROOT / "training/logs"
     failures_root = STUDY_ROOT / "training/failures"
@@ -339,6 +346,7 @@ def run_training(max_per_gpu: int) -> None:
 
 
 def run_final_test() -> None:
+    """Evaluate all completed nested-scaling checkpoints on the held-out 2k test set."""
     environment = os.environ.copy()
     environment["TRANSFORMER_EXPERIMENT_ROOT"] = str(STUDY_ROOT)
     subprocess.run(
@@ -357,6 +365,7 @@ def run_final_test() -> None:
 
 
 def main() -> None:
+    """Execute protocol preparation, training, validation aggregation, and test evaluation."""
     max_per_gpu = int(os.environ.get("TRANSFORMER_NESTED_MAX_PER_GPU", "2"))
     prepare_protocol()
     run_training(max_per_gpu=max_per_gpu)

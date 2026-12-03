@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the frozen GNN across 10k--100k development-pool sizes."""
+"""Evaluate the frozen virtual-node GNN across development-pool sizes from 10,000 to 100,000 samples."""
 
 from __future__ import annotations
 
@@ -189,7 +189,7 @@ def gpu_index_by_pid() -> dict[int, int]:
 
 
 def adopt_active_workers(pending: deque, runs: Path, logs: Path) -> list[dict]:
-    """Adopt pool-size children left alive by a replaced coordinator."""
+    """Adopt active pool-size validation workers started by a previous scheduler."""
     try:
         ps_rows = subprocess.check_output(["ps", "-eo", "pid=,args="], text=True).splitlines()
     except (OSError, subprocess.CalledProcessError):
