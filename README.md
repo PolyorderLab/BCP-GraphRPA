@@ -115,7 +115,7 @@ All data panels are plotted directly from bundled numerical files under `data/` 
 | **Fig. 2** (GINE encoder schematic) | `notebooks/main_figures.ipynb` (Fig. 2) | `src/models/gnn_validation_worker.py` | `results/GINE_concise_editable.pptx` |
 | **Fig. 3** (Architecture & response distributions) | `notebooks/main_figures.ipynb` (Fig. 3) | `workflows/01_verification/export_response_data.py` | `data/architecture_distributions/` |
 | **Fig. 4** (Independent test-set comparison) | `notebooks/main_figures.ipynb` (Fig. 4) | `workflows/03_benchmark_evaluation/in_domain/` | `results/source_data/in_domain/` |
-| **Fig. 5** (Block-count extrapolation, 6–10 blocks) | `notebooks/main_figures.ipynb` (Fig. 5) | `workflows/03_benchmark_evaluation/block_extrapolation/` | `results/source_data/block_extrapolation/` |
+| **Fig. 5** (Block-count & branching extrapolation) | `notebooks/main_figures.ipynb` (Fig. 5) | `workflows/03_benchmark_evaluation/block_extrapolation/` | `results/source_data/block_extrapolation/` |
 | **Fig. 6** (Alignment of GNN representations with RPA correlations) | `notebooks/main_figures.ipynb` (Fig. 6) | `workflows/04_interpretability/` | `data/interpretability/`, `results/source_data/interpretability/` |
 | **Fig. 7** (Cross-target $k^*$ transfer learning) | `notebooks/main_figures.ipynb` (Fig. 7) | `workflows/05_kstar_transfer/` | `results/source_data/kstar_transfer/` |
 | **Figs. 8–9** (Stability-limit curves across composition & literature architectures) | `notebooks/main_figures.ipynb` (Figs. 8–9) | `workflows/06_composition_curves/` | `results/source_data/composition_curves/` |
