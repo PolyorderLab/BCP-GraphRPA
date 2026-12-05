@@ -31,7 +31,7 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/si_figures.ipynb
 | **Fig. 2** | GINE encoder architecture (schematic) | `results/GINE_concise_editable.pptx`, `results/figures/schematics/figure9_gine_encoder.png` |
 | **Fig. 3** | Architecture-space and $(\chi N)^*$ response distributions | `data/architecture_distributions/architecture/`, `data/architecture_distributions/responses/` |
 | **Fig. 4** | Independent seed-43 test-set model comparison (GNN, MLP, Transformer) | `results/source_data/in_domain/` |
-| **Fig. 5** | Block-count and higher-functionality branching extrapolation | `results/source_data/block_extrapolation/`, `results/source_data/block_extrapolation/high_branching/` |
+| **Fig. 5** | Block-count extrapolation on unconstrained 6–10-block architectures | `results/source_data/block_extrapolation/` |
 | **Fig. 6** | Alignment of GNN representations with RPA correlations | `data/interpretability/rpa/`, `data/interpretability/legal_histories/` |
 | **Fig. 7** | Cross-target $k^*$ transfer learning and label-budget efficiency | `results/source_data/kstar_transfer/main_evidence/`, `results/source_data/kstar_transfer/full_data/` |
 | **Fig. 8** | Stability-limit curves across composition for model architectures | `results/source_data/composition_curves/five_seed_phase_diagram_predictions.json` |

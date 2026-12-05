@@ -28,6 +28,10 @@ from train_transformer_polymer_type import (  # noqa: E402
 )
 from src.plotting import compute_metrics  # noqa: E402
 
+torch.set_num_threads(4)
+if hasattr(torch.backends, "mha") and hasattr(torch.backends.mha, "set_fastpath_enabled"):
+    torch.backends.mha.set_fastpath_enabled(False)
+
 
 def build_model(config: dict, vocab: dict) -> torch.nn.Module:
     return PolymerTypeTransformerRegressor(

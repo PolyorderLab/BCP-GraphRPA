@@ -1,4 +1,12 @@
 accepted_total: 2500
+chiN_min: 0.1
+output_dir: "D:\\2026\\paper\\TAPD\\sourcecode\\code\\data\\generation\\..\\datasets\\6to10blocks_500_each"
+block_counts:
+  - 6
+  - 7
+  - 8
+  - 9
+  - 10
 per_block:
   "10":
     skipped_range: 1
@@ -19,8 +27,8 @@ per_block:
     accepted: 500
     skipped_error: 0
   "9":
-    skipped_range: 0
-    attempted: 500
+    skipped_range: 1
+    attempted: 501
     skipped_duplicate: 0
     accepted: 500
     skipped_error: 0
@@ -30,16 +38,9 @@ per_block:
     skipped_duplicate: 0
     accepted: 500
     skipped_error: 0
-chiN_min: 0.1
-block_counts:
-  - 6
-  - 7
-  - 8
-  - 9
-  - 10
-seed: 20260707
-output_dir: "/home/zxy/project/TAPD/TrainData/data/transfer/6to10blocks_500_each"
-count_per_block: 500
-total_target: 2500
 minimum_f: 0.03
+total_target: 2500
+seed: 20260707
+count_per_block: 500
 chiN_max: 1000.0
+max_degree: "uncapped"

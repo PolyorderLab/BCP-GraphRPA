@@ -64,15 +64,15 @@ function get_random_f(rng::AbstractRNG, num_segments::Int, total_f::Float64, f_m
     return gaps .* remaining .+ f_min
 end
 
-# Sample a random acyclic copolymer architecture with degree-4 junction caps.
-function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minimum_f=0.03)
+# Sample a random acyclic copolymer architecture with an optional junction-degree cap.
+function generate_random_architecture(rng::AbstractRNG, total_blocks::Int; minimum_f=0.03, max_degree::Union{Int, Nothing}=nothing)
     fA = rand(rng) * 0.90 + 0.05
     edges = Tuple{Int, Int}[]
     degrees = Dict{Int, Int}(1 => 0)
     active_nodes = [1]
 
     for new_node in 2:(total_blocks + 1)
-        candidates = [n for n in active_nodes if degrees[n] < 4]
+        candidates = isnothing(max_degree) ? active_nodes : [n for n in active_nodes if degrees[n] < max_degree]
         if isempty(candidates)
             candidates = active_nodes
         end
@@ -214,6 +214,7 @@ function generate_block_transfer_set(; block_counts::Vector{Int}=[6],
     output_dir::String=joinpath(@__DIR__, "..", "datasets", "6to10blocks_500_each"),
     seed::Int=20260707,
     minimum_f::Float64=0.03,
+    max_degree::Union{Int, Nothing}=nothing,
     chiN_min::Float64=0.1,
     chiN_max::Float64=1000.0)
 
@@ -234,6 +235,7 @@ function generate_block_transfer_set(; block_counts::Vector{Int}=[6],
     println("  block_counts    = $(join(block_counts, ","))")
     println("  count_per_block = $count_per_block")
     println("  total_target    = $total_target")
+    println("  max_degree      = $(isnothing(max_degree) ? "uncapped" : string(max_degree))")
     println("  output_dir      = $output_dir")
     println("  chiN range      = ($chiN_min, $chiN_max)")
 
@@ -241,7 +243,7 @@ function generate_block_transfer_set(; block_counts::Vector{Int}=[6],
         println("\n[$(block_count) blocks]")
         while accepted[block_count] < count_per_block
             attempted[block_count] += 1
-            chain, topo_type = generate_random_architecture(rng, block_count; minimum_f=minimum_f)
+            chain, topo_type = generate_random_architecture(rng, block_count; minimum_f=minimum_f, max_degree=max_degree)
             sig = get_chain_signature(chain, topo_type)
             if sig in seen[block_count]
                 skipped_duplicate[block_count] += 1
@@ -306,6 +308,7 @@ function generate_block_transfer_set(; block_counts::Vector{Int}=[6],
         "accepted_total" => sum(values(accepted)),
         "seed" => seed,
         "minimum_f" => minimum_f,
+        "max_degree" => isnothing(max_degree) ? "uncapped" : max_degree,
         "chiN_min" => chiN_min,
         "chiN_max" => chiN_max,
         "per_block" => per_block,
@@ -317,6 +320,8 @@ end
 opts = parse_args()
 block_counts = parse_block_counts(get(opts, "--block-counts", "6"))
 count_per_block = parse(Int, get(opts, "--count-per-block", get(opts, "--count", "500")))
+raw_max_deg = lowercase(strip(get(opts, "--max-degree", "none")))
+max_degree = raw_max_deg in ("none", "uncapped", "0") ? nothing : parse(Int, raw_max_deg)
 default_output = length(block_counts) == 1 && block_counts[1] == 6 ?
     joinpath(@__DIR__, "..", "datasets", "6blocks_500") :
     joinpath(@__DIR__, "..", "datasets", "$(minimum(block_counts))to$(maximum(block_counts))blocks_$(count_per_block)_each")
@@ -326,6 +331,7 @@ generate_block_transfer_set(
     output_dir=get(opts, "--output-dir", default_output),
     seed=parse(Int, get(opts, "--seed", "20260707")),
     minimum_f=parse(Float64, get(opts, "--minimum-f", "0.03")),
+    max_degree=max_degree,
     chiN_min=parse(Float64, get(opts, "--chiN-min", "0.1")),
     chiN_max=parse(Float64, get(opts, "--chiN-max", "1000.0")),
 )

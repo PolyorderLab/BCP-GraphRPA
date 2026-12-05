@@ -41,11 +41,11 @@ TRAIN_SAMPLES = [
 
 # List representative out-of-distribution sample identifiers.
 OOD_SAMPLES = [
-    "6blocks_sample_00137",
-    "7blocks_sample_00203",
-    "8blocks_sample_00050",
-    "9blocks_sample_00005",
-    "10blocks_sample_00286",
+    "6blocks_sample_00089",
+    "7blocks_sample_00366",
+    "8blocks_sample_00146",
+    "9blocks_sample_00057",
+    "10blocks_sample_00235",
 ]
 
 
