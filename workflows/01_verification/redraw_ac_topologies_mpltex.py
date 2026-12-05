@@ -44,8 +44,8 @@ OOD_SAMPLES = [
     "6blocks_sample_00089",
     "7blocks_sample_00366",
     "8blocks_sample_00146",
-    "9blocks_sample_00057",
-    "10blocks_sample_00235",
+    "9blocks_sample_00218",
+    "10blocks_sample_00320",
 ]
 
 
