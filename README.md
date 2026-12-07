@@ -37,7 +37,8 @@ This repository is the reproducibility package accompanying the manuscript *Effe
 │   ├── tables/                 # Machine-readable table sources and protocol manifests
 │   └── figures/                # Reference PNG/SVG/PDF figures and editable schematics
 ├── environment.yml             # Conda environment specification (Python 3.12.10)
-└── requirements.txt            # Pinned Python package requirements
+├── requirements.txt            # Pinned Python package requirements
+└── LICENSE                     # Apache License 2.0
 ```
 
 ## Quickstart (5-Minute Local Verification)
@@ -185,21 +186,23 @@ Because the full raw MAT/YML datasets exceed Git repository size limits, the com
 
 | Zenodo Archive | Extracted Directory under `data/datasets/` | Contents |
 | --- | --- | --- |
-| `development_100k.zip` | `data/datasets/n_train_100k/` | 100,000 development architectures across 2–5 blocks (25,000 per block count), plus `fixed_dataset_splits_n_train_100k.pt` |
-| `validation_seed42_2k.zip` | `data/datasets/n_test_2k_leakage_free_seed42/` | 2,000 leakage-free validation architectures (500 per block count across 2–5 blocks) |
-| `test_seed43_2k.zip` | `data/datasets/n_test_2k_leakage_free_seed43_independent/` | 2,000 independent final in-domain test architectures (500 per block count across 2–5 blocks) |
+| `development_100k.tar.gz` | `data/datasets/n_train_100k/` | 100,000 development architectures across 2–5 blocks (25,000 per block count), plus `fixed_dataset_splits_n_train_100k.pt` |
+| `training_size_validation_2k.zip` | `data/datasets/n_test_2k_leakage_free_seed42/` | 2,000 leakage-free validation architectures used for training-size comparisons (500 per block count across 2–5 blocks) |
+| `final_in_domain_test_2k.zip` | `data/datasets/n_test_2k_leakage_free_seed43_independent/` | 2,000 independent final in-domain test architectures (nearly block-count-balanced: 510, 462, 514, and 514 across 2–5 blocks) |
 | `ood_6to10blocks_2500.zip` | `data/datasets/6to10blocks_500_each/` | 2,500 unconstrained out-of-distribution 6–10-block architectures (500 per block count, no junction-degree cap) |
 | `ood_6to10blocks_deg4_2500.zip` | `data/datasets/6to10blocks_deg4_500_each/` | 2,500 degree-controlled ($d \le 4$) 6–10-block architectures used in the Supporting Information degree-isolation analysis |
 | `ood_high_branching_1500.zip` | `data/datasets/high_branching_500_each/` | 1,500 targeted higher-functionality architectures (500 each for 5-arm stars, 6-block 5-branch chains, and 6-arm stars) |
+| `splits.zip` | `data/splits/` | Canonical fixed 80,000/20,000 development split, strictly nested subsets, and validation/test selection manifests |
 
 Extracting these archives directly under `data/datasets/` places each dataset at the exact default path expected by all full-scale training, model-selection, interpretability, transfer, and benchmark-evaluation scripts, allowing every workflow to run out of the box without path overrides:
 
 ```bash
 python -c "from pathlib import Path; Path('data/datasets').mkdir(parents=True, exist_ok=True)"
-python -m zipfile -e development_100k.zip data/datasets
-python -m zipfile -e validation_seed42_2k.zip data/datasets
-python -m zipfile -e test_seed43_2k.zip data/datasets
+tar -xzf development_100k.tar.gz -C data/datasets
+python -m zipfile -e training_size_validation_2k.zip data/datasets
+python -m zipfile -e final_in_domain_test_2k.zip data/datasets
 python -m zipfile -e ood_6to10blocks_2500.zip data/datasets
+python -m zipfile -e ood_6to10blocks_deg4_2500.zip data/datasets
 python -m zipfile -e ood_high_branching_1500.zip data/datasets
 ```
 
@@ -215,3 +218,7 @@ target = log10(k*Rg)
 ```
 
 Do not apply this reciprocal conversion a second time to precomputed wavevector caches.
+
+## License
+
+This repository is distributed under the Apache License, Version 2.0 (see [`LICENSE`](LICENSE) and `data/generation/rpa/upstream/NOTICE`).

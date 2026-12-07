@@ -56,7 +56,7 @@ if hasattr(torch.backends, "mha") and hasattr(torch.backends.mha, "set_fastpath_
     torch.backends.mha.set_fastpath_enabled(False)
 
 DEFAULT_DATA_DIR = ROOT / "data/datasets/high_branching_500_each"
-DEFAULT_ID_DIR = ROOT / "data/datasets/seed43_2k"
+DEFAULT_ID_DIR = ROOT / "data/datasets/n_test_2k_leakage_free_seed43_independent"
 DEFAULT_OUT_DIR = ROOT / "results/source_data/block_extrapolation/high_branching"
 
 
@@ -66,7 +66,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--test-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--id-dir", type=Path, default=DEFAULT_ID_DIR)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUT_DIR)
-    parser.add_argument("--batch-size", type=int, default=256)
+    parser.add_argument("--batch-size", type=int, default=128)
     return parser.parse_args()
 
 
@@ -517,8 +517,14 @@ def evaluate_transformer_models_and_interventions(
         # Causal interventions on in-domain test set vs. high-branching groups.
         id_modes = ("baseline", "mask_chain_label", "mask_block_ids", "mask_endpoint_ids")
         for mode in id_modes:
-            ld_id = TorchDataLoader(TokenInterventionDataset(base_id, vocab, mode), batch_size=batch_size, shuffle=False, collate_fn=polymer_type_collate)
-            yp_id, yt_id, _ = predict(model, ld_id, device, forward_batch)
+            bundled_id = ROOT / f"results/source_data/in_domain/transformer/seed{seed}_seed43_independent_predictions.csv"
+            if mode == "baseline" and bundled_id.is_file():
+                bdf = pd.read_csv(bundled_id)
+                yt_id = bdf["true"].to_numpy(dtype=float)
+                yp_id = bdf["pred"].to_numpy(dtype=float)
+            else:
+                ld_id = TorchDataLoader(TokenInterventionDataset(base_id, vocab, mode), batch_size=batch_size, shuffle=False, collate_fn=polymer_type_collate)
+                yp_id, yt_id, _ = predict(model, ld_id, device, forward_batch)
             intervention_seed_rows.append(
                 {"seed": seed, "evaluation_set": "in_domain_seed43_2k", "intervention": mode, **compute_regression_metrics(yt_id, yp_id)}
             )
