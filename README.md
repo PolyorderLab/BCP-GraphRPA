@@ -2,7 +2,7 @@
 
 **Effective Graph Neural Representation of Chain Architectures of Block Copolymers**
 
-This repository is the reproducibility package accompanying the manuscript *Effective Graph Neural Representation of Chain Architectures of Block Copolymers*, publicly available at [https://github.com/PolyorderLab/BCP-GraphRPA](https://github.com/PolyorderLab/BCP-GraphRPA). The framework encodes arbitrary linear and branched AB block-copolymer architectures as junction–block graphs (junction nodes with degree and endpoint features; block edges with chemistry and volume-fraction attributes) processed by a five-layer GINE encoder to predict random-phase-approximation (RPA) linear stability limits—specifically the critical Flory–Huggins interaction strength $(\chi N)^*$ and the corresponding instability wavevector $k^*$. All shared Python modules, fixed splits, pretrained five-seed checkpoints, standalone Julia RPA code, bundled source data, and plotting notebooks needed to verify the pipeline and regenerate all manuscript and Supplementary Information figures are included.
+This repository is the reproducibility package accompanying the manuscript *Effective Graph Neural Representation of Chain Architectures of Block Copolymers* ([arXiv:2610.20374](https://doi.org/10.48550/arXiv.2610.20374)), publicly available at [https://github.com/PolyorderLab/BCP-GraphRPA](https://github.com/PolyorderLab/BCP-GraphRPA). The framework encodes arbitrary linear and branched AB block-copolymer architectures as junction–block graphs (junction nodes with degree and endpoint features; block edges with chemistry and volume-fraction attributes) processed by a five-layer GINE encoder to predict random-phase-approximation (RPA) linear stability limits—specifically the critical Flory–Huggins interaction strength $(\chi N)^*$ and the corresponding instability wavevector $k^*$. All shared Python modules, fixed splits, pretrained five-seed checkpoints, standalone Julia RPA code, bundled source data, and plotting notebooks needed to verify the pipeline and regenerate all manuscript and Supplementary Information figures are included.
 
 <p align="center">
   <img src="results/figures/schematics/figure1_architecture_representation.png" alt="Figure 1: BCP-GraphRPA junction-block graph representation and workflow" width="100%">
@@ -112,8 +112,8 @@ All data panels are plotted directly from bundled numerical files under `data/` 
 
 | Manuscript Item | Plotting Notebook | Core Code / Workflow | Bundled Data / Source Data |
 | --- | --- | --- | --- |
-| **Fig. 1** (Chain architecture & graph representation) | `notebooks/main_figures.ipynb` (Fig. 1) | `src/ira_graph_common.py` | `data/schematics/`, `results/GINE_concise_editable.pptx` |
-| **Fig. 2** (GINE encoder schematic) | `notebooks/main_figures.ipynb` (Fig. 2) | `src/models/gnn_validation_worker.py` | `results/GINE_concise_editable.pptx` |
+| **Fig. 1** (Chain architecture & graph representation) | `notebooks/main_figures.ipynb` (Fig. 1) | `src/ira_graph_common.py` | `results/figures/schematics/figure1_architecture_representation.png`, `results/GINE_concise_editable.pptx` |
+| **Fig. 2** (GINE encoder schematic) | `notebooks/main_figures.ipynb` (Fig. 2) | `src/models/gnn_validation_worker.py` | `results/figures/schematics/figure9_gine_encoder.png`, `results/GINE_concise_editable.pptx` |
 | **Fig. 3** (Architecture & response distributions) | `notebooks/main_figures.ipynb` (Fig. 3) | `workflows/01_verification/export_response_data.py` | `data/architecture_distributions/` |
 | **Fig. 4** (Independent test-set comparison) | `notebooks/main_figures.ipynb` (Fig. 4) | `workflows/03_benchmark_evaluation/in_domain/` | `results/source_data/in_domain/` |
 | **Fig. 5** (Block-count extrapolation) | `notebooks/main_figures.ipynb` (Fig. 5) | `workflows/03_benchmark_evaluation/block_extrapolation/` | `results/source_data/block_extrapolation/` |
@@ -136,12 +136,12 @@ Every workflow script exposes its CLI options via `--help`.
 
 ### Running the $k^*$ Transfer Probe from Raw Records
 
-To reproduce the frozen-embedding $k^*$ probe from the Zenodo archives (`development_100k.zip` and `test_seed43_2k.zip`), unpack them directly under `data/datasets/` and run:
+To reproduce the frozen-embedding $k^*$ probe from the Zenodo archives (`development_100k.tar.gz` and `final_in_domain_test_2k.zip`), unpack them directly under `data/datasets/` and run:
 
 ```bash
 python -c "from pathlib import Path; Path('data/datasets').mkdir(parents=True, exist_ok=True)"
-python -m zipfile -e development_100k.zip data/datasets
-python -m zipfile -e test_seed43_2k.zip data/datasets
+tar -xzf development_100k.tar.gz -C data/datasets
+python -m zipfile -e final_in_domain_test_2k.zip data/datasets
 
 # Build the graph caches (100,000 development records and 2,000 independent test records)
 python workflows/05_kstar_transfer/train_c2_kstar_transfer.py \
